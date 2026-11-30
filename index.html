@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Breathe Break: should kids play outside right now?</title>
+  <meta name="description" content="Pick your school's city. Breathe Break turns live and forecast air quality into a recess and PE plan by hour, with indoor swaps, a parent notice in English and Hindi, and a kids' explainer.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%AC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#plan">Skip to plan</a>
+  <header class="top">
+    <div class="wrap">
+      <h1><span aria-hidden="true">🌬️</span> Breathe Break</h1>
+      <p class="tag">Should kids play outside right now? A recess and PE plan from live air quality, for teachers.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="panel" aria-labelledby="where">
+      <h2 id="where">1. Where is your school?</h2>
+      <div class="chips" id="presets" role="group" aria-label="Preset cities"></div>
+      <form class="search" id="searchForm" role="search">
+        <label for="q" class="sr">Search for another place</label>
+        <input id="q" type="search" placeholder="Or search any town or city" autocomplete="off" maxlength="60">
+        <button type="submit">Search</button>
+      </form>
+      <ul class="results" id="results" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel controls" aria-label="Plan options">
+      <div>
+        <span class="lbl" id="dayLbl">Day</span>
+        <div class="seg" id="days" role="group" aria-labelledby="dayLbl"></div>
+      </div>
+      <div>
+        <span class="lbl" id="modeLbl">Caution level</span>
+        <div class="seg" id="modes" role="group" aria-labelledby="modeLbl">
+          <button type="button" data-mode="standard" aria-pressed="true">Standard</button>
+          <button type="button" data-mode="cautious" aria-pressed="false">Cautious (asthma / young children)</button>
+        </div>
+      </div>
+      <div>
+        <label class="lbl" for="school">School name (optional, for the notice)</label>
+        <input id="school" type="text" maxlength="60" placeholder="e.g. Sunrise Public School" autocomplete="off">
+      </div>
+    </section>
+
+    <div id="banner" class="banner" role="status" hidden></div>
+    <div id="loading" class="loading" role="status">Loading air quality…</div>
+
+    <section id="plan" class="plan" hidden aria-live="polite">
+      <div id="hero" class="hero"></div>
+
+      <h2>Hour by hour</h2>
+      <div id="strip" class="strip" role="list" aria-label="Hourly air-quality status"></div>
+      <p class="legend">
+        <span class="dot green"></span> Green: go outside
+        <span class="dot amber"></span> Amber: light play only
+        <span class="dot red"></span> Red: indoors
+        <span class="muted">· number = India NAQI (particulates)</span>
+      </p>
+
+      <h2>Today's timetable <span class="muted small">(change a time to recolour it)</span></h2>
+      <div id="blocks" class="blocks"></div>
+
+      <h2>Messages</h2>
+      <div class="tabs" role="tablist" aria-label="Messages">
+        <button role="tab" id="tab-notice" aria-selected="true" aria-controls="pane-notice">Parent notice</button>
+        <button role="tab" id="tab-kids" aria-selected="false" aria-controls="pane-kids" tabindex="-1">Kids' page</button>
+      </div>
+      <div id="pane-notice" role="tabpanel" aria-labelledby="tab-notice">
+        <div class="two">
+          <article class="note"><h3>English</h3><pre id="noticeEn" lang="en"></pre><button type="button" data-copy="noticeEn">Copy English</button></article>
+          <article class="note"><h3 lang="hi">हिंदी</h3><pre id="noticeHi" lang="hi"></pre><button type="button" data-copy="noticeHi">Copy Hindi</button></article>
+        </div>
+        <p class="muted small">Copy, paste into WhatsApp, the school app or a printed circular. <button type="button" class="link" id="printBtn">Print notice</button></p>
+      </div>
+      <div id="pane-kids" role="tabpanel" aria-labelledby="tab-kids" hidden>
+        <div class="seg langseg" id="kidLang" role="group" aria-label="Language">
+          <button type="button" data-lang="en" aria-pressed="true">English</button>
+          <button type="button" data-lang="hi" aria-pressed="false">हिंदी</button>
+        </div>
+        <div id="kids" class="kids"></div>
+      </div>
+    </section>
+
+    <section class="panel method" aria-labelledby="how">
+      <h2 id="how">How it works, and what to trust</h2>
+      <ul>
+        <li><strong>Data:</strong> hourly PM2.5 and PM10 from the free <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener">Open-Meteo Air Quality API</a> (Copernicus CAMS model). It is a regional model estimate, not a sensor at your school gate. Local traffic, burning or construction can make the real air worse.</li>
+        <li><strong>Index:</strong> each hour's PM2.5 and PM10 (3-hour trailing mean) are converted with the <a href="https://cpcb.nic.in/air-quality-standard/" rel="noopener">CPCB National Air Quality Index</a> breakpoints; the worse of the two is shown. Official NAQI uses 24-hour averages, so treat the hourly number as indicative.</li>
+        <li><strong>Traffic light:</strong> Standard: green up to NAQI 100, amber 101 to 200, red above 200. Cautious: green up to 50, amber to 150, red above. These cut-offs are this app's school-policy suggestion, not official advice. Final decisions stay with teachers and local guidance.</li>
+        <li><strong>Why it matters:</strong> <a href="https://www.unicef.org/reports/clean-air-children" rel="noopener">UNICEF (2016)</a> estimated 300 million children live where outdoor air is at least six times above international guidelines. The <a href="https://www.stateofglobalair.org/" rel="noopener">State of Global Air 2024</a>, with UNICEF, linked air pollution to about 709,000 deaths of under-fives in 2021. WHO's 2021 24-hour guideline is 15 µg/m³ for PM2.5 and 45 µg/m³ for PM10.</li>
+        <li><strong>Privacy:</strong> no accounts, no tracking, no child data. The optional school name stays in your browser tab and is never sent anywhere.</li>
+      </ul>
+      <p class="muted small">Built with Claude Code and Codex; the team reviewed, directed and tested all code. <button type="button" class="link" id="cachedBtn">Simulate API outage (use cached snapshot)</button></p>
+    </section>
+  </main>
+  <footer class="wrap foot">Made for UniHacks 2027 (Clean Air track). Air data: Open-Meteo / CAMS. Index: CPCB, India.</footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
