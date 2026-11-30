@@ -16,39 +16,53 @@ export function statusFor(index, mode = 'standard') {
   return 'red';
 }
 
-const RANK = { green: 0, amber: 1, red: 2, unknown: -1 };
+// 'unknown' (missing data) ranks above amber and below red, so a gap can never read as green.
+const RANK = { green: 0, amber: 1, unknown: 2, red: 3 };
 export const worst = (list) =>
-  list.reduce((w, s) => (RANK[s] > RANK[w] ? s : w), 'unknown');
+  list.length ? list.reduce((w, s) => (RANK[s] > RANK[w] ? s : w), 'green') : 'unknown';
 
-function trailingMean(arr, i, window) {
-  let sum = 0;
-  let n = 0;
-  for (let k = Math.max(0, i - window + 1); k <= i; k++) {
-    if (typeof arr[k] === 'number' && Number.isFinite(arr[k])) {
-      sum += arr[k];
-      n++;
-    }
-  }
-  return n ? sum / n : null;
+const TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const epochHour = (t) => Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13)) / 3600000;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// Rejects malformed payloads (they then reach the caller's error/fallback path).
+export function validateHourly(h) {
+  if (!h || !Array.isArray(h.time) || h.time.length === 0) throw new Error('empty forecast');
+  if (!Array.isArray(h.pm2_5) || !Array.isArray(h.pm10)) throw new Error('missing particulate series');
+  if (h.pm2_5.length !== h.time.length || h.pm10.length !== h.time.length) throw new Error('misaligned series');
+  if (!h.time.every((t) => typeof t === 'string' && TS.test(t))) throw new Error('bad timestamps');
+  return h;
 }
 
 // data: { time:[ 'YYYY-MM-DDTHH:MM' ], pm2_5:[], pm10:[], us_aqi:[] } (local time of the place).
-// Each hour uses a trailing 3-hour mean to damp single-hour spikes; the official NAQI
-// uses 24-hour means, so the result is an indicative index for planning, not a regulatory AQI.
+// Each hour uses a trailing 3-hour mean (by clock time, so omitted timestamps are not bridged).
+// Coverage rule: the current hour must have a reading and at least half of the window
+// (2 of 3; fewer only at the very start of the series). Both PM2.5 and PM10 must pass, otherwise
+// the hour's index is null (unknown). The official NAQI uses 24-hour means, so this is indicative only.
 export function buildHours(data, window = 3) {
+  validateHourly(data);
+  const byEpoch = new Map(data.time.map((t, i) => [epochHour(t), i]));
+  const first = Math.min(...byEpoch.keys());
+  const mean = (arr, e) => {
+    const needed = Math.min(window, e - first + 1);
+    const cur = byEpoch.get(e);
+    if (cur === undefined || !isNum(arr[cur])) return null;
+    let sum = 0;
+    let n = 0;
+    for (let k = e - window + 1; k <= e; k++) {
+      const idx = byEpoch.get(k);
+      if (idx !== undefined && isNum(arr[idx])) { sum += arr[idx]; n++; }
+    }
+    return n >= Math.ceil(needed / 2) ? sum / n : null;
+  };
   return data.time.map((t, i) => {
-    const pm25 = trailingMean(data.pm2_5, i, window);
-    const pm10 = trailingMean(data.pm10, i, window);
-    const index = naqi(pm25, pm10);
+    const e = epochHour(t);
+    const pm25 = mean(data.pm2_5, e);
+    const pm10 = mean(data.pm10, e);
+    const index = pm25 !== null && pm10 !== null ? naqi(pm25, pm10) : null;
     return {
-      time: t,
-      date: t.slice(0, 10),
-      hour: Number(t.slice(11, 13)),
-      pm25,
-      pm10,
-      usAqi: data.us_aqi?.[i] ?? null,
-      naqi: index,
-      category: naqiCategory(index),
+      time: t, date: t.slice(0, 10), hour: Number(t.slice(11, 13)),
+      pm25, pm10, usAqi: data.us_aqi?.[i] ?? null, naqi: index, category: naqiCategory(index),
     };
   });
 }
@@ -70,19 +84,26 @@ export const DEFAULT_SCHEDULE = [
   { id: 'dismissal', start: '15:30', minutes: 20, kind: 'dismissal' },
 ];
 
-// Status of one outdoor block = worst status of every clock hour it overlaps.
+// Status of one block = worst status of every clock hour it overlaps. Any overlapped hour with
+// no usable reading makes the block 'unknown' (never green) and is listed in missingHours.
 export function evaluateBlock(dayHours, block, mode) {
   const s = toMin(block.start);
   const e = s + block.minutes;
-  const overlapped = dayHours.filter((h) => h.hour * 60 < e && h.hour * 60 + 60 > s);
-  const statuses = overlapped.map((h) => statusFor(h.naqi, mode));
-  const peak = overlapped.reduce((m, h) => (h.naqi !== null && h.naqi > m ? h.naqi : m), -1);
+  const expected = [];
+  for (let hr = Math.floor(s / 60); hr < Math.ceil(e / 60); hr++) expected.push(hr);
+  const statuses = [];
+  const missingHours = [];
+  let peak = null;
+  for (const hr of expected) {
+    const x = dayHours.find((d) => d.hour === hr);
+    if (!x || x.naqi === null) { missingHours.push(hr); statuses.push('unknown'); continue; }
+    statuses.push(statusFor(x.naqi, mode));
+    if (!peak || x.naqi > peak.naqi) peak = x;
+  }
   return {
-    ...block,
-    end: fmt(e),
-    status: statuses.length ? worst(statuses) : 'unknown',
-    peakNaqi: peak < 0 ? null : peak,
-    hours: overlapped.map((h) => h.hour),
+    ...block, end: fmt(e), status: worst(statuses),
+    peakNaqi: peak ? peak.naqi : null, peak, hours: expected,
+    missingHours, incomplete: missingHours.length > 0,
   };
 }
 
@@ -108,19 +129,12 @@ export function greenWindows(dayHours, mode, fromHour = 7, toHour = 17) {
   return out;
 }
 
-// Summary for the day across the school hours (07:00-16:59).
-export function daySummary(dayHours, mode, fromHour = 7, toHour = 17) {
-  const school = dayHours.filter((h) => h.hour >= fromHour && h.hour < toHour && h.naqi !== null);
-  if (!school.length) return null;
-  const peak = school.reduce((a, b) => (b.naqi > a.naqi ? b : a));
-  const mean = (k) => school.reduce((s, h) => s + h[k], 0) / school.length;
-  return {
-    peak,
-    avgPm25: mean('pm25'),
-    avgPm10: mean('pm10'),
-    avgNaqi: Math.round(school.reduce((s, h) => s + h.naqi, 0) / school.length),
-    status: worst(school.map((h) => statusFor(h.naqi, mode))),
-    greenHours: school.filter((h) => statusFor(h.naqi, mode) === 'green').length,
-    total: school.length,
-  };
+// One summary of the scheduled periods; hero, cards, notices and kids' page all read from this.
+export function planSummary(blocks) {
+  if (!blocks.length) return null;
+  const counts = { green: 0, amber: 0, red: 0, unknown: 0 };
+  for (const b of blocks) counts[b.status]++;
+  const withPeak = blocks.filter((b) => b.peak);
+  const peak = withPeak.length ? withPeak.reduce((a, b) => (b.peak.naqi > a.peak.naqi ? b : a)).peak : null;
+  return { status: worst(blocks.map((b) => b.status)), counts, peak, incomplete: blocks.some((b) => b.incomplete) };
 }

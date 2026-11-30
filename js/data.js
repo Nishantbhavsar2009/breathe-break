@@ -1,3 +1,5 @@
+import { validateHourly } from './plan.js';
+
 // Data layer: live Open-Meteo Air Quality API (keyless, CORS-enabled) with cached-snapshot fallback.
 const AQ = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -15,9 +17,7 @@ async function getJson(url, ms = 8000) {
 }
 
 function validate(j) {
-  const h = j?.hourly;
-  if (!h || !Array.isArray(h.time) || !h.time.length) throw new Error('bad payload');
-  if (!Array.isArray(h.pm2_5) || !Array.isArray(h.pm10)) throw new Error('missing particulates');
+  validateHourly(j?.hourly);
   return j;
 }
 
@@ -25,7 +25,7 @@ export async function fetchLive(lat, lon) {
   const url = `${AQ}?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}` +
     '&hourly=pm10,pm2_5,us_aqi&current=pm2_5,pm10,us_aqi&timezone=auto&forecast_days=2';
   const j = validate(await getJson(url));
-  return { source: 'live', fetchedAt: new Date().toISOString(), timezone: j.timezone, current: j.current, hourly: j.hourly };
+  return { source: 'live', fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), timezone: j.timezone, current: j.current, hourly: j.hourly };
 }
 
 let snapshotPromise;

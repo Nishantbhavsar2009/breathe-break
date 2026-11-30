@@ -11,24 +11,43 @@ export const BLOCK_NAMES = {
 
 export const DECISIONS = {
   green: { en: 'Outdoors as normal', hi: 'सामान्य रूप से बाहर' },
-  amber: { en: 'Light play outdoors, 20 minutes at most', hi: 'बाहर केवल हल्का खेल, अधिकतम 20 मिनट' },
+  amber: {
+    en: 'Outdoors: light play for up to 20 minutes (walking, stretching), then indoors for the rest of the period',
+    hi: 'बाहर: अधिकतम 20 मिनट हल्का खेल (टहलना, स्ट्रेचिंग), बाकी समय अंदर',
+  },
   red: { en: 'Move indoors', hi: 'अंदर (कक्षा या हॉल में)' },
-  unknown: { en: 'No data: use judgement, check a local monitor', hi: 'आँकड़े नहीं: स्थानीय मॉनिटर देखें' },
+  unknown: { en: 'Forecast incomplete: teacher decides, check a local monitor', hi: 'पूर्वानुमान अधूरा: शिक्षक तय करें, स्थानीय मॉनिटर देखें' },
 };
 
 export const STATUS_LABEL = {
   green: { en: 'Green', hi: 'हरा' },
   amber: { en: 'Amber', hi: 'पीला' },
   red: { en: 'Red', hi: 'लाल' },
-  unknown: { en: 'No data', hi: 'आँकड़े नहीं' },
+  unknown: { en: 'Incomplete', hi: 'अधूरा' },
 };
 
+// Headline for the whole plan, derived from the worst scheduled period (same source as cards and notices).
 export const DAY_VERDICT = {
-  green: { en: 'Good to play outside', hi: 'बाहर खेलने के लिए ठीक' },
-  amber: { en: 'Take it easy outside', hi: 'बाहर आराम से खेलें' },
-  red: { en: 'Keep recess and PE indoors', hi: 'रिसेस और पीटी अंदर रखें' },
-  unknown: { en: 'No data for this day', hi: 'इस दिन के आँकड़े नहीं' },
+  green: { en: 'Outdoor play looks fine in all periods', hi: 'सभी अवधियों में बाहर खेलना ठीक लगता है' },
+  amber: { en: 'Limit outdoor play', hi: 'बाहर का खेल सीमित रखें' },
+  red: { en: 'Move some or all periods indoors', hi: 'कुछ या सभी अवधियाँ अंदर रखें' },
+  unknown: { en: 'Forecast incomplete for some periods', hi: 'कुछ अवधियों का पूर्वानुमान अधूरा' },
 };
+
+export const PROTOTYPE_NOTE = {
+  en: 'Indicative plan from a regional model forecast (Open-Meteo / CAMS), not a school sensor and not the official AQI. Thresholds and the 20-minute limit are project suggestions; teachers should review before use.',
+  hi: 'यह क्षेत्रीय मॉडल पूर्वानुमान (Open-Meteo / CAMS) पर आधारित सांकेतिक योजना है, स्कूल के सेंसर या आधिकारिक AQI पर नहीं। सीमाएँ और 20 मिनट की शर्त परियोजना के सुझाव हैं; उपयोग से पहले शिक्षक जाँच लें।',
+};
+
+// One sentence per status group, listing the actual scheduled periods.
+export function summaryLine(blocks, lang) {
+  const names = (st) => blocks.filter((b) => b.status === st).map((b) => BLOCK_NAMES[b.id][lang]).join(', ');
+  const labels = {
+    en: { red: 'Indoors', amber: 'Light outdoor play only (20 minutes at most)', green: 'Outdoors as normal', unknown: 'Forecast incomplete (teacher decides)' },
+    hi: { red: 'अंदर', amber: 'बाहर केवल हल्का खेल (अधिकतम 20 मिनट)', green: 'सामान्य रूप से बाहर', unknown: 'पूर्वानुमान अधूरा (शिक्षक तय करें)' },
+  }[lang];
+  return ['red', 'unknown', 'amber', 'green'].filter((st) => names(st)).map((st) => `${labels[st]}: ${names(st)}.`).join(' ');
+}
 
 // Indoor / lighter swaps. Shown per block kind when status is amber or red.
 export const SWAPS = {
@@ -74,96 +93,78 @@ export const SAFETY_NOTES = [
   { en: 'Always keep drinking water available.', hi: 'पीने का पानी हमेशा उपलब्ध रखें।' },
 ];
 
-const hiTime = (t) => t; // times are written as 24h digits in both languages
-
 function planLines(blocks, lang) {
   return blocks
-    .map((b) => `• ${BLOCK_NAMES[b.id][lang]} (${hiTime(b.start)}–${hiTime(b.end)}): ${DECISIONS[b.status][lang]}`)
+    .map((b) => `• ${BLOCK_NAMES[b.id][lang]} (${b.start}–${b.end}): ${DECISIONS[b.status][lang]}`)
     .join('\n');
 }
 
-const BODY = {
-  green: {
-    en: 'The air is good enough for children to play outside, so recess and PE will go ahead outdoors as usual. Please send a water bottle with your child.',
-    hi: 'हवा बच्चों के बाहर खेलने के लिए ठीक है, इसलिए रिसेस और पीटी सामान्य रूप से बाहर होंगे। कृपया बच्चे को पानी की बोतल के साथ भेजें।',
-  },
-  amber: {
-    en: 'The air is moderately polluted. Outdoor play will be shorter and lighter (walking games, stretching), and strenuous sport will move indoors.',
-    hi: 'हवा मध्यम रूप से प्रदूषित है। बाहर का खेल छोटा और हल्का रखा जाएगा (टहलने वाले खेल, स्ट्रेचिंग) और भारी खेल अंदर होंगे।',
-  },
-  red: {
-    en: 'The air is poor. Recess and PE will be held indoors, and outdoor activity will be avoided for the periods marked below.',
-    hi: 'हवा खराब है। रिसेस और पीटी अंदर होंगे, और नीचे चिह्नित अवधियों में बाहर की गतिविधि नहीं होगी।',
-  },
-  unknown: {
-    en: 'We could not get an air-quality forecast for this day, so teachers will decide on the spot.',
-    hi: 'इस दिन का वायु गुणवत्ता पूर्वानुमान नहीं मिल सका, इसलिए शिक्षक मौके पर निर्णय लेंगे।',
-  },
+const HEAD = {
+  green: { en: 'The forecast looks suitable for normal outdoor play in every scheduled period.', hi: 'पूर्वानुमान के अनुसार सभी निर्धारित अवधियों में सामान्य रूप से बाहर खेलना ठीक लगता है।' },
+  amber: { en: 'Outdoor play will be limited today.', hi: 'आज बाहर का खेल सीमित रहेगा।' },
+  red: { en: 'Some or all outdoor periods will be moved indoors today.', hi: 'आज कुछ या सभी बाहरी अवधियाँ अंदर होंगी।' },
+  unknown: { en: 'The forecast is incomplete for some periods, so teachers will decide on the spot.', hi: 'कुछ अवधियों का पूर्वानुमान अधूरा है, इसलिए शिक्षक मौके पर निर्णय लेंगे।' },
 };
 
 // ctx: { school, dateLabel, status, aqi, categoryEn, categoryHi, pm25, blocks, cached }
 export function parentNotice(ctx, lang) {
-  const school = ctx.school?.trim() || (lang === 'hi' ? 'हमारा स्कूल' : 'Our school');
+  const hi = lang === 'hi';
+  const school = ctx.school?.trim() || (hi ? 'हमारा स्कूल' : 'Our school');
   const pm = ctx.pm25 === null || ctx.pm25 === undefined ? null : Math.round(ctx.pm25);
-  if (lang === 'hi') {
-    return [
-      `विषय: वायु गुणवत्ता और बाहर खेल – ${ctx.dateLabel}`,
-      '',
-      'प्रिय अभिभावक,',
-      '',
-      `${school} हर सुबह बाहर की गतिविधि तय करने से पहले वायु गुणवत्ता का पूर्वानुमान देखता है। आज स्कूल के आसपास का अनुमान: ${ctx.categoryHi ?? '—'}${ctx.aqi != null ? ` (भारतीय NAQI ${ctx.aqi}` + (pm != null ? `, PM2.5 लगभग ${pm} µg/m³` : '') + ')' : ''}।`,
-      BODY[ctx.status].hi,
-      '',
-      'आज की योजना:',
-      planLines(ctx.blocks, 'hi'),
-      '',
-      'यह एहतियात है, घबराने की बात नहीं। यदि आपके बच्चे को अस्थमा या साँस की कोई अन्य समस्या है, तो कृपया डॉक्टर की सलाह क्लास टीचर को बताएँ।',
-      '',
-      'धन्यवाद,',
-      `${school}`,
-      ctx.cached ? '\n(नोट: यह नोटिस सहेजे गए पुराने आँकड़ों पर आधारित है, लाइव डेटा पर नहीं।)' : '',
-    ].join('\n').trim();
+  const est = ctx.aqi == null ? '' : hi
+    ? ` सबसे ख़राब घंटे का सांकेतिक कण-सूचकांक: ${ctx.aqi} (CPCB श्रेणी: ${ctx.categoryHi}${pm != null ? `; PM2.5 का 3-घंटे का अनुमान लगभग ${pm} µg/m³` : ''}).`
+    : ` Worst-hour indicative particulate index: ${ctx.aqi} (CPCB band: ${ctx.categoryEn}${pm != null ? `; 3-hour PM2.5 estimate about ${pm} µg/m³` : ''}).`;
+  const lines = [];
+  if (ctx.cached) lines.push(hi ? '*** ऐतिहासिक नमूना: आज के निर्णयों के लिए नहीं ***' : '*** HISTORICAL SAMPLE: NOT FOR CURRENT DECISIONS ***', '');
+  if (hi) {
+    lines.push(`विषय: वायु गुणवत्ता और बाहर खेल – ${ctx.dateLabel}`, '', 'प्रिय अभिभावक,', '',
+      `${school} बाहर की गतिविधि तय करने से पहले वायु गुणवत्ता का पूर्वानुमान देखता है।${est}`,
+      HEAD[ctx.status].hi, summaryLine(ctx.blocks, 'hi'), '', `${ctx.dateLabel} की योजना:`, planLines(ctx.blocks, 'hi'), '',
+      'यह एहतियात है, घबराने की बात नहीं। यदि आपके बच्चे को अस्थमा या साँस की कोई अन्य समस्या है, तो कृपया डॉक्टर की सलाह क्लास टीचर को बताएँ।', '',
+      PROTOTYPE_NOTE.hi, '', 'धन्यवाद,', school);
+  } else {
+    lines.push(`Subject: Air quality and outdoor play – ${ctx.dateLabel}`, '', 'Dear parents and guardians,', '',
+      `${school} checks the air-quality forecast before deciding on outdoor activity.${est}`,
+      HEAD[ctx.status].en, summaryLine(ctx.blocks, 'en'), '', `Plan for ${ctx.dateLabel}:`, planLines(ctx.blocks, 'en'), '',
+      "This is a precaution, not a cause for alarm. If your child has asthma or another breathing problem, please share the doctor's advice with the class teacher.", '',
+      PROTOTYPE_NOTE.en, '', 'Thank you,', school);
   }
-  return [
-    `Subject: Air quality and outdoor play – ${ctx.dateLabel}`,
-    '',
-    'Dear parents and guardians,',
-    '',
-    `${school} checks the air-quality forecast each morning before deciding on outdoor activity. Today's estimate near school: ${ctx.categoryEn ?? 'n/a'}${ctx.aqi != null ? ` (India NAQI ${ctx.aqi}` + (pm != null ? `, PM2.5 about ${pm} µg/m³` : '') + ')' : ''}.`,
-    BODY[ctx.status].en,
-    '',
-    "Today's plan:",
-    planLines(ctx.blocks, 'en'),
-    '',
-    "This is a precaution, not a cause for alarm. If your child has asthma or another breathing problem, please share the doctor's advice with the class teacher.",
-    '',
-    'Thank you,',
-    `${school}`,
-    ctx.cached ? '\n(Note: this notice is based on saved older data, not the live feed.)' : '',
-  ].join('\n').trim();
+  return lines.join('\n').trim();
 }
 
 export const KID = {
   green: {
     icon: '🟢',
     title: { en: 'Green day! Let\'s play outside', hi: 'हरा दिन! चलो बाहर खेलें' },
-    text: { en: 'The air is clean enough today. Run, jump and play. Drink water too!', hi: 'आज हवा काफ़ी साफ़ है। दौड़ो, कूदो और खेलो। पानी भी पीते रहना!' },
+    text: { en: 'The air looks fine for outdoor play today. Run, jump and play. Drink water too!', hi: 'आज बाहर खेलने के लिए हवा ठीक लगती है। दौड़ो, कूदो और खेलो। पानी भी पीते रहना!' },
   },
   amber: {
     icon: '🟡',
     title: { en: 'Yellow day: play gently', hi: 'पीला दिन: आराम से खेलो' },
-    text: { en: 'The air has some tiny dust today. We will walk, stretch and play easy games outside for a short time.', hi: 'आज हवा में थोड़ी बारीक धूल है। हम थोड़ी देर बाहर टहलेंगे, स्ट्रेचिंग करेंगे और आसान खेल खेलेंगे।' },
+    text: { en: 'There is some tiny dust in the air. Outside play will be short and gentle: walking, stretching and easy games.', hi: 'हवा में थोड़ी बारीक धूल है। बाहर का खेल छोटा और हल्का होगा: टहलना, स्ट्रेचिंग और आसान खेल।' },
   },
   red: {
     icon: '🔴',
-    title: { en: 'Red day: we play inside', hi: 'लाल दिन: आज अंदर खेलेंगे' },
-    text: { en: 'The air outside has a lot of tiny dust today. We will dance, do yoga and play games indoors to keep our lungs happy.', hi: 'आज बाहर की हवा में बहुत बारीक धूल है। अपने फेफड़ों को खुश रखने के लिए हम अंदर नाचेंगे, योग करेंगे और खेल खेलेंगे।' },
+    title: { en: 'Red day: some play is inside', hi: 'लाल दिन: कुछ खेल अंदर होंगे' },
+    text: { en: 'At some times today the air outside has a lot of tiny dust. We will play some games indoors to keep our lungs happy. Your teacher will tell you when.', hi: 'आज कुछ समय बाहर की हवा में बहुत बारीक धूल है। अपने फेफड़ों को खुश रखने के लिए हम कुछ खेल अंदर खेलेंगे। कब, यह आपके टीचर बताएँगे।' },
   },
   unknown: {
     icon: '⚪',
     title: { en: 'Ask your teacher', hi: 'अपने टीचर से पूछो' },
-    text: { en: 'We do not have air information for this day. Your teacher will decide.', hi: 'इस दिन की हवा की जानकारी हमारे पास नहीं है। आपके टीचर तय करेंगे।' },
+    text: { en: 'We do not have complete air information for today. Your teacher will decide.', hi: 'आज की हवा की पूरी जानकारी हमारे पास नहीं है। आपके टीचर तय करेंगे।' },
   },
+};
+
+export const KID_DEC = {
+  green: { en: 'outside', hi: 'बाहर' },
+  amber: { en: 'a little outside, gently', hi: 'थोड़ा बाहर, आराम से' },
+  red: { en: 'inside', hi: 'अंदर' },
+  unknown: { en: 'ask your teacher', hi: 'टीचर से पूछो' },
+};
+
+export const KID_SAMPLE = {
+  en: 'This is a saved example from an earlier day, not today\'s air.',
+  hi: 'यह पहले के किसी दिन का सहेजा हुआ उदाहरण है, आज की हवा नहीं।',
 };
 
 export const KID_FACTS = [

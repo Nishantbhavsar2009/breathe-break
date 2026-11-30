@@ -1,8 +1,8 @@
 import { PRESETS } from './presets.js';
 import { loadPlace, searchPlaces } from './data.js';
-import { buildHours, hoursForDate, evaluateSchedule, daySummary, statusFor, DEFAULT_SCHEDULE } from './plan.js';
-import { naqiCategory, WHO_24H } from './naqi.js';
-import { BLOCK_NAMES, DECISIONS, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_FACTS, parentNotice } from './content.js';
+import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, DEFAULT_SCHEDULE } from './plan.js';
+import { naqiCategory } from './naqi.js';
+import { BLOCK_NAMES, DECISIONS, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_DEC, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -28,7 +28,7 @@ function h(tag, attrs = {}, ...kids) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return el;
 }
 
@@ -37,7 +37,20 @@ const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 function dateLabel(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return `${WD[wd]} ${d} ${MO[m - 1]}`;
+  return `${WD[wd]} ${d} ${MO[m - 1]} ${y}`;
+}
+
+const addDay = (iso) => new Date(Date.parse(iso + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+const ready = () => Boolean(state.result && state.date);
+
+// Absolute dates always; "Today"/"Tomorrow" only for live data, judged against the place's own local date.
+function dayLabel(d) {
+  const abs = dateLabel(d);
+  if (state.result.source === 'cached') return `${abs} (historical sample)`;
+  const local = state.result.current?.time?.slice(0, 10);
+  if (local && d === local) return `Today, ${abs}`;
+  if (local && d === addDay(local)) return `Tomorrow, ${abs}`;
+  return abs;
 }
 const both = (obj) => [h('span', { text: obj.en }), h('span', { class: 'hi', lang: 'hi', text: ` · ${obj.hi}` })];
 const ICON = { green: '●', amber: '▲', red: '■', unknown: '?' }; // shape + colour, not colour alone
@@ -51,11 +64,12 @@ function init() {
   $('modes').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-mode]');
     if (!b) return;
+    if (!ready()) return;
     state.mode = b.dataset.mode;
     for (const x of $('modes').children) x.setAttribute('aria-pressed', String(x === b));
     render();
   });
-  $('school').addEventListener('input', renderMessages);
+  $('school').addEventListener('input', () => { if (ready()) renderMessages(); });
   $('kidLang').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lang]');
     if (!b) return;
@@ -66,6 +80,21 @@ function init() {
   for (const t of ['notice', 'kids']) {
     $('tab-' + t).addEventListener('click', () => showTab(t));
   }
+  // Roving-tabindex tab keyboard support: arrows, Home, End.
+  $('tab-notice').parentElement.addEventListener('keydown', (e) => {
+    const order = ['notice', 'kids'];
+    const cur = order.findIndex((t) => $('tab-' + t) === document.activeElement);
+    if (cur < 0) return;
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (cur + 1) % order.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (cur - 1 + order.length) % order.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = order.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    showTab(order[next]);
+    $('tab-' + order[next]).focus();
+  });
   document.querySelectorAll('[data-copy]').forEach((b) =>
     b.addEventListener('click', async () => {
       const txt = $(b.dataset.copy).textContent;
@@ -75,10 +104,19 @@ function init() {
     }));
   $('printBtn').addEventListener('click', () => window.print());
   $('cachedBtn').addEventListener('click', () => {
-    state.forceCached = true;
+    state.forceCached = !state.forceCached;
+    $('cachedBtn').textContent = state.forceCached ? 'Return to live data' : 'Simulate API outage (use cached snapshot)';
     if (state.place) select(state.place);
   });
+  setInterval(() => { if (ready()) renderFresh(); }, 60000);
+  if (state.forceCached) $('cachedBtn').textContent = 'Return to live data';
   select(PRESETS[0]);
+}
+
+function setControls(on) {
+  for (const b of $('modes').children) b.disabled = !on;
+  for (const b of $('days').children) b.disabled = !on;
+  $('refreshBtn') && ($('refreshBtn').disabled = !on);
 }
 
 function showTab(t) {
@@ -106,6 +144,8 @@ async function onSearch(e) {
 async function select(place) {
   const token = ++state.token;
   state.place = place;
+  state.result = null;
+  setControls(false);
   for (const b of $('presets').children) b.setAttribute('aria-pressed', String(b.dataset.id === place.id));
   $('loading').hidden = false;
   $('plan').hidden = true;
@@ -121,6 +161,7 @@ async function select(place) {
     $('plan').hidden = false;
     renderDays();
     render();
+    setControls(true);
   } catch (err) {
     if (token !== state.token) return;
     $('loading').hidden = true;
@@ -140,22 +181,32 @@ function renderDays() {
       type: 'button',
       'aria-pressed': String(d === state.date),
       onclick: () => { state.date = d; for (const x of box.children) x.setAttribute('aria-pressed', String(x === box.children[i])); render(); },
-      text: `${i === 0 ? 'Today' : 'Tomorrow'} (${dateLabel(d)})`,
+      text: dayLabel(d),
     })));
 }
 
+const STALE_MS = 30 * 60 * 1000;
+const isStale = () => state.result.source === 'live' && Date.now() - state.result.fetchedAtMs > STALE_MS;
+
 function nowHour() {
   const c = state.result?.current?.time;
-  return c ? { date: c.slice(0, 10), hour: Number(c.slice(11, 13)) } : null;
+  return c && !isStale() ? { date: c.slice(0, 10), hour: Number(c.slice(11, 13)) } : null;
+}
+
+function computePlan() {
+  const day = hoursForDate(state.hours, state.date);
+  const blocks = evaluateSchedule(day, state.schedule, state.mode);
+  return { day, blocks, summary: planSummary(blocks) };
 }
 
 function render() {
-  const day = hoursForDate(state.hours, state.date);
-  const blocks = evaluateSchedule(day, state.schedule, state.mode);
-  const summary = daySummary(day, state.mode);
+  if (!ready()) return;
+  const { day, blocks, summary } = computePlan();
   renderBanner();
-  renderHero(summary, day);
+  renderFresh();
+  renderHero(summary, blocks);
   renderStrip(day);
+  $('ttHead').textContent = `Timetable for ${dateLabel(state.date)}`;
   renderBlocks(blocks);
   renderMessages();
 }
@@ -165,44 +216,54 @@ function renderBanner() {
   if (state.result.source === 'cached') {
     const when = new Date(state.result.fetchedAt).toUTCString().replace('GMT', 'UTC');
     b.className = 'banner cached';
-    b.textContent = `CACHED SNAPSHOT, not live. The live air-quality feed was unavailable or switched off, so this is data saved on ${when}. Dates below are the snapshot's own days. Do not use it for real decisions.`;
+    b.textContent = `HISTORICAL SAMPLE, not live and not for current decisions. The live air-quality feed was unavailable or switched off, so this is data saved on ${when}. The dates shown are that sample's own days.`;
     b.hidden = false;
   } else b.hidden = true;
 }
 
-function renderHero(s, day) {
+function renderFresh() {
+  if (!ready()) return;
+  const r = state.result;
+  const box = $('fresh');
+  const note = r.source === 'cached'
+    ? `Historical sample saved ${new Date(r.fetchedAt).toUTCString().replace('GMT', 'UTC')}. Times are local to ${r.timezone}.`
+    : `Live forecast fetched ${new Date(r.fetchedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (your device time). Hours are local to ${r.timezone}.${isStale() ? ' This is more than 30 minutes old: refresh before relying on it.' : ''}`;
+  box.replaceChildren(note + ' ', h('button', { type: 'button', class: 'link', id: 'refreshBtn', onclick: () => select(state.place), text: 'Refresh' }));
+}
+
+function renderHero(s, blocks) {
   const hero = $('hero');
   if (!s) {
     hero.className = 'hero unknown';
     hero.replaceChildren(h('div', { class: 'big', 'aria-hidden': 'true', text: '?' }), h('div', {}, h('h2', {}, ...both(DAY_VERDICT.unknown))));
     return;
   }
-  const cat = s.peak.category;
-  const whoX = (s.peak.pm25 / WHO_24H.pm25).toFixed(1);
+  const cat = s.peak ? naqiCategory(s.peak.naqi) : null;
   hero.className = `hero ${s.status}`;
   hero.replaceChildren(
     h('div', { class: 'big', 'aria-hidden': 'true', text: KID[s.status].icon }),
     h('div', {},
       h('h2', {}, `${state.place.name}: `, ...both(DAY_VERDICT[s.status])),
-      h('p', {}, h('strong', {}, `${STATUS_LABEL[s.status].en} day`), ` for ${dateLabel(state.date)}. `,
-        `Worst school hour ${String(s.peak.hour).padStart(2, '0')}:00, NAQI ${s.peak.naqi} (${cat.en}).`),
+      h('p', {}, h('strong', {}, `${dateLabel(state.date)}. `), summaryLine(blocks, 'en')),
       h('div', { class: 'stats' },
-        h('span', {}, `PM2.5 at the peak hour: ${Math.round(s.peak.pm25)} µg/m³ (${whoX}× WHO's 24-hour guideline of ${WHO_24H.pm25})`),
-        h('span', {}, `Green hours in the school day: ${s.greenHours} of ${s.total}`)),
+        s.peak && h('span', {}, `Worst scheduled hour ${String(s.peak.hour).padStart(2, '0')}:00: indicative particulate index ${s.peak.naqi} (CPCB band: ${cat.en}); 3-hour PM2.5 estimate ${Math.round(s.peak.pm25)} µg/m³`),
+        s.incomplete && h('span', {}, 'Some forecast hours are missing, so affected periods are marked incomplete.')),
+      h('p', { class: 'small' }, PROTOTYPE_NOTE.en),
     ));
 }
 
 function renderStrip(day) {
   const now = nowHour();
+  const live = state.result.source === 'live';
   const cells = [];
   for (let hr = 6; hr < 18; hr++) {
     const x = day.find((d) => d.hour === hr);
-    const st = x ? statusFor(x.naqi, state.mode) : 'unknown';
-    const isNow = state.result.source === 'live' && now && now.date === state.date && now.hour === hr;
-    const past = state.result.source === 'live' && now && (state.date < now.date || (state.date === now.date && hr < now.hour));
+    const st = x && x.naqi !== null ? statusFor(x.naqi, state.mode) : 'unknown';
+    const isNow = live && now && now.date === state.date && now.hour === hr;
+    const past = live && now && (state.date < now.date || (state.date === now.date && hr < now.hour));
     cells.push(h('div', {
       class: `cell ${st}${isNow ? ' now' : ''}${past ? ' past' : ''}`, role: 'listitem',
-      'aria-label': `${String(hr).padStart(2, '0')}:00 ${STATUS_LABEL[st].en}${x?.naqi != null ? `, NAQI ${x.naqi}` : ''}`,
+      'aria-label': `${String(hr).padStart(2, '0')}:00 ${STATUS_LABEL[st].en}${x?.naqi != null ? `, index ${x.naqi}` : ''}`,
     }, h('span', { class: 'ic', 'aria-hidden': 'true', text: `${ICON[st]} ${String(hr).padStart(2, '0')}h` }), h('b', { text: x?.naqi ?? '–' })));
   }
   $('strip').replaceChildren(...cells);
@@ -220,39 +281,43 @@ function renderBlocks(blocks) {
       h('div', { class: 'hi', lang: 'hi', text: BLOCK_NAMES[b.id].hi }),
       h('div', { class: 'time' }, 'Starts', input, `ends ${b.end}`),
       h('div', { class: 'dec' }, ...both(DECISIONS[b.status])),
-      b.peakNaqi != null && h('div', { class: 'small' }, `Peak NAQI in this slot: ${b.peakNaqi}`),
-      swaps.length ? h('div', {}, h('div', { class: 'small', text: b.status === 'red' ? 'Indoor swaps:' : 'Lighter options:' }),
+      b.peakNaqi != null && h('div', { class: 'small' }, `Peak index in this period: ${b.peakNaqi}`),
+      b.incomplete && h('div', { class: 'small' }, `Missing forecast hour(s): ${b.missingHours.map((x) => String(x).padStart(2, '0') + ':00').join(', ')}`),
+      swaps.length ? h('details', {}, h('summary', { text: `${b.status === 'red' ? 'Indoor swaps' : 'Lighter options'} (${swaps.length})` }),
         h('ul', {}, swaps.map((s) => h('li', {}, h('span', { text: s.en }), h('span', { class: 'hi', lang: 'hi', text: ` · ${s.hi}` }))))) : null);
   }));
-  // Safety notes appended once when anything is not green.
-  if (blocks.some((b) => b.status === 'amber' || b.status === 'red')) {
-    $('blocks').append(h('article', { class: 'block unknown' }, h('h3', { text: 'For teachers today' }),
+  if (blocks.some((b) => b.status !== 'green')) {
+    $('blocks').append(h('article', { class: 'block unknown' }, h('h3', { text: 'For teachers' }),
       h('ul', {}, SAFETY_NOTES.map((n) => h('li', {}, h('span', { text: n.en }), h('span', { class: 'hi', lang: 'hi', text: ` · ${n.hi}` }))))));
   }
 }
 
 function renderMessages() {
-  const day = hoursForDate(state.hours, state.date);
-  const blocks = evaluateSchedule(day, state.schedule, state.mode);
-  const s = daySummary(day, state.mode);
+  if (!ready()) return;
+  const { blocks, summary: s } = computePlan();
   const status = s?.status ?? 'unknown';
-  const cat = s ? naqiCategory(s.peak.naqi) : null;
+  const cat = s?.peak ? naqiCategory(s.peak.naqi) : null;
   const ctx = {
     school: $('school').value, dateLabel: dateLabel(state.date), status,
-    aqi: s?.peak.naqi ?? null, categoryEn: cat?.en, categoryHi: cat?.hi, pm25: s?.peak.pm25 ?? null,
+    aqi: s?.peak?.naqi ?? null, categoryEn: cat?.en, categoryHi: cat?.hi, pm25: s?.peak?.pm25 ?? null,
     blocks, cached: state.result.source === 'cached',
   };
   $('noticeEn').textContent = parentNotice(ctx, 'en');
   $('noticeHi').textContent = parentNotice(ctx, 'hi');
   state.status = status;
+  state.kidBlocks = blocks;
   renderKids();
 }
 
 function renderKids() {
   const L = state.kidLang;
-  const k = KID[state.status ?? 'unknown'];
+  const st = state.status ?? 'unknown';
+  const k = KID[st];
+  const cached = state.result?.source === 'cached';
   $('kids').replaceChildren(
-    h('div', { class: `kidhero ${state.status ?? 'unknown'}`, lang: L }, h('div', { class: 'big', 'aria-hidden': 'true', text: k.icon }), h('h3', { text: k.title[L] }), h('p', { text: k.text[L] })),
+    h('div', { class: `kidhero ${st}`, lang: L }, h('div', { class: 'big', 'aria-hidden': 'true', text: k.icon }), h('h3', { text: k.title[L] }), h('p', { text: k.text[L] }),
+      cached && h('p', { class: 'small', text: KID_SAMPLE[L] }),
+      h('ul', { class: 'kidlist' }, (state.kidBlocks ?? []).map((b) => h('li', { text: `${BLOCK_NAMES[b.id][L]} (${b.start}): ${KID_DEC[b.status][L]}` })))),
     h('div', { class: 'facts', lang: L }, KID_FACTS.map((f) => h('div', { class: 'fact' }, h('h4', { text: f.q[L] }), h('p', { text: f.a[L] })))));
 }
 

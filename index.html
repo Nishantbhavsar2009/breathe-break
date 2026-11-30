@@ -38,8 +38,8 @@
       <div>
         <span class="lbl" id="modeLbl">Caution level</span>
         <div class="seg" id="modes" role="group" aria-labelledby="modeLbl">
-          <button type="button" data-mode="standard" aria-pressed="true">Standard</button>
-          <button type="button" data-mode="cautious" aria-pressed="false">Cautious (asthma / young children)</button>
+          <button type="button" data-mode="standard" aria-pressed="true" disabled>Standard</button>
+          <button type="button" data-mode="cautious" aria-pressed="false" disabled>Cautious (lower thresholds)</button>
         </div>
       </div>
       <div>
@@ -54,19 +54,21 @@
     <section id="plan" class="plan" hidden aria-live="polite">
       <div id="hero" class="hero"></div>
 
+      <p id="fresh" class="muted small"></p>
       <h2>Hour by hour</h2>
       <div id="strip" class="strip" role="list" aria-label="Hourly air-quality status"></div>
       <p class="legend">
         <span class="dot green"></span> Green: go outside
         <span class="dot amber"></span> Amber: light play only
         <span class="dot red"></span> Red: indoors
-        <span class="muted">· number = India NAQI (particulates)</span>
+        <span class="muted">· number = indicative particulate index (CPCB breakpoints, not the official AQI)</span>
       </p>
 
-      <h2>Today's timetable <span class="muted small">(change a time to recolour it)</span></h2>
+      <h2 id="ttHead">Timetable</h2>
+      <p class="muted small">Change a start time to recolour it. <a href="#messages">Jump to the parent notice</a></p>
       <div id="blocks" class="blocks"></div>
 
-      <h2>Messages</h2>
+      <h2 id="messages" tabindex="-1">Messages</h2>
       <div class="tabs" role="tablist" aria-label="Messages">
         <button role="tab" id="tab-notice" aria-selected="true" aria-controls="pane-notice">Parent notice</button>
         <button role="tab" id="tab-kids" aria-selected="false" aria-controls="pane-kids" tabindex="-1">Kids' page</button>
@@ -90,10 +92,10 @@
     <section class="panel method" aria-labelledby="how">
       <h2 id="how">How it works, and what to trust</h2>
       <ul>
-        <li><strong>Data:</strong> hourly PM2.5 and PM10 from the free <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener">Open-Meteo Air Quality API</a> (Copernicus CAMS model). It is a regional model estimate, not a sensor at your school gate. Local traffic, burning or construction can make the real air worse.</li>
-        <li><strong>Index:</strong> each hour's PM2.5 and PM10 (3-hour trailing mean) are converted with the <a href="https://cpcb.nic.in/air-quality-standard/" rel="noopener">CPCB National Air Quality Index</a> breakpoints; the worse of the two is shown. Official NAQI uses 24-hour averages, so treat the hourly number as indicative.</li>
-        <li><strong>Traffic light:</strong> Standard: green up to NAQI 100, amber 101 to 200, red above 200. Cautious: green up to 50, amber to 150, red above. These cut-offs are this app's school-policy suggestion, not official advice. Final decisions stay with teachers and local guidance.</li>
-        <li><strong>Why it matters:</strong> <a href="https://www.unicef.org/reports/clean-air-children" rel="noopener">UNICEF (2016)</a> estimated 300 million children live where outdoor air is at least six times above international guidelines. The <a href="https://www.stateofglobalair.org/" rel="noopener">State of Global Air 2024</a>, with UNICEF, linked air pollution to about 709,000 deaths of under-fives in 2021. WHO's 2021 24-hour guideline is 15 µg/m³ for PM2.5 and 45 µg/m³ for PM10.</li>
+        <li><strong>Data:</strong> hourly PM2.5 and PM10 from the free <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener">Open-Meteo Air Quality API</a> (Copernicus CAMS model, coarse resolution of tens of kilometres). It is a regional model estimate, not a sensor at your school gate. Local traffic, burning or construction can make the real air worse.</li>
+        <li><strong>Index:</strong> each hour's PM2.5 and PM10 (3-hour trailing mean, both required) are converted with the <a href="https://cpcb.nic.in/air-quality-standard/" rel="noopener">CPCB National Air Quality Index</a> particulate breakpoints; the worse of the two is shown as an <em>indicative particulate index</em>. It is not the official AQI: CPCB's AQI uses 24-hour averages and at least three pollutants. Hours or periods with missing readings are shown as incomplete, never green.</li>
+        <li><strong>Traffic light:</strong> Standard: green up to index 100, amber 101 to 200, red above 200. Cautious lowers the thresholds: green up to 50, amber to 150, red above. The cut-offs and the 20-minute amber limit are this project's suggestions, not official advice. Final decisions stay with teachers and local guidance.</li>
+        <li><strong>Why it matters:</strong> <a href="https://www.unicef.org/reports/clean-air-children" rel="noopener">UNICEF (2016)</a> estimated 300 million children live where outdoor air is at least six times above international guidelines. The <a href="https://www.stateofglobalair.org/" rel="noopener">State of Global Air 2024</a>, with UNICEF, linked air pollution to about 709,000 deaths of under-fives in 2021. For context, WHO's 2021 24-hour guideline values are 15 µg/m³ for PM2.5 and 45 µg/m³ for PM10; this app's 3-hour estimates are not directly comparable with them.</li>
         <li><strong>Privacy:</strong> no accounts, no tracking, no child data. The optional school name stays in your browser tab and is never sent anywhere.</li>
       </ul>
       <p class="muted small">Built with Claude Code and Codex; the team reviewed, directed and tested all code. <button type="button" class="link" id="cachedBtn">Simulate API outage (use cached snapshot)</button></p>

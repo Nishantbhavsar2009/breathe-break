@@ -12,35 +12,40 @@ Children breathe faster than adults and their lungs are still developing. UNICEF
 
 ## What it does
 1. Pick Delhi, Mumbai, Bengaluru, Kolkata, Chennai or Lucknow (one click), or search any place.
-2. See a day verdict plus an hour-by-hour strip (green / amber / red, with shapes so it is not colour-only).
+2. See one plan verdict (derived from the scheduled periods) plus an hour-by-hour strip (green / amber / red, with shapes so it is not colour-only). Missing forecast hours show as incomplete, never green.
 3. A school timetable (assembly, recess, lunch, PE, dismissal; start times editable) recolours itself. Amber and red slots show indoor or lighter swaps in English and Hindi.
 4. Copy a ready parent notice in English and Hindi (WhatsApp / circular / print). Optional school name.
 5. A kids' page (English / Hindi) explains the colour in simple words.
-6. Standard and Cautious (asthma / young children) modes.
-7. If the live API is unreachable, preset cities fall back to a saved snapshot, clearly labelled **CACHED SNAPSHOT**.
+6. Standard and Cautious modes (Cautious lowers the project's thresholds).
+7. If the live API is unreachable, preset cities fall back to a bundled historical snapshot, clearly labelled **HISTORICAL SAMPLE**, with dated labels and flagged notices.
 
 ## How it works
 - Static site, vanilla JS ES modules, no build step, no backend, no API keys, no tracking.
 - Data: [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) (hourly PM2.5, PM10, US AQI; CAMS model) called from the browser. Place search: Open-Meteo geocoding.
-- `js/naqi.js`: CPCB National AQI (2014) sub-index for PM2.5 and PM10 (linear interpolation between breakpoints, worse of the two). Unit-tested at every band edge.
+- `js/naqi.js`: CPCB National AQI (2014) particulate sub-indices for PM2.5 and PM10 (linear interpolation, worse of the two), used as an *indicative particulate index*, not the official AQI. Unit-tested at every band edge.
 - `js/plan.js`: hourly 3-hour trailing mean, traffic-light thresholds, block evaluation (worst overlapped hour), green windows, day summary. Unit-tested.
 - `js/content.js`: all English/Hindi text, notices and kid content.
 - Thresholds (Standard: green up to NAQI 100, amber to 200, red above; Cautious: 50 / 150) are this project's suggested school policy, not official CPCB or WHO advice.
 
 ## Limitations (honest)
 - Open-Meteo/CAMS is a coarse regional model (tens of km), not a sensor at the school. Local sources can make real air worse; check a local monitor (e.g. CPCB) too.
-- Official NAQI uses 24-hour averages and more pollutants; this app shows an indicative hourly particulate index only.
+- The official CPCB AQI uses 24-hour averages and at least three pollutants; this app shows an indicative hourly particulate index only (3-hour mean, PM2.5 and PM10 both required) and is not comparable with WHO 24-hour values.
+- Open-Meteo documents the global model at roughly 45 km resolution.
+- The 20-minute amber limit and thresholds are project suggestions without a published school-health basis; teachers must review.
 - Cached snapshots exist only for the six preset cities and are a point-in-time copy.
 - Hindi text was written by the team's AI-assisted workflow and should be checked by a fluent speaker before real use.
 - No real schools have used this yet. It is a prototype.
 
 ## Run locally
 ```
-npm test          # unit tests (node:test, Node 20+)
+npm test          # 19 unit tests (node:test, Node 20+)
 npm run serve     # python3 -m http.server 48217, then open http://localhost:48217
 npm run snapshot  # refresh data/snapshots.json from the live API
 npm i -D playwright && node scripts/smoke.mjs http://localhost:48217   # headless smoke test + screenshots
 ```
+
+## Evaluation plan (targets, not results)
+No teacher test has been run yet. Targets: a correct plan and notice in under two minutes; no contradictory decisions; correct reading of incomplete or historical states; Hindi text checked by a fluent reader.
 
 ## Privacy and safety
 No accounts, no cookies, no analytics, no child data. The optional school name is kept only in the page. Strict CSP; all dynamic text is inserted with `textContent`.
