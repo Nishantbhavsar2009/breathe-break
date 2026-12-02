@@ -1,7 +1,8 @@
 // All user-facing text that is not layout: block names, decisions, swaps, parent notices, kid explainer.
 // Every string exists in English (en) and Hindi (hi).
 
-import { audienceKey } from './plan.js';
+import { audienceKey, MODES } from './plan.js';
+import { pm25SubIndex, pm10SubIndex } from './naqi.js';
 
 export const BLOCK_NAMES = {
   assembly: { en: 'Morning assembly', hi: 'सुबह की सभा (असेंबली)' },
@@ -62,6 +63,43 @@ export function summaryLine(blocks, lang) {
   const play = ['red', 'unknown', 'amber', 'green'].filter((st) => names(st)).map((st) => `${labels[st]}: ${names(st)}.`);
   const dismissal = blocks.filter((b) => b.kind === 'dismissal').map((b) => `${BLOCK_NAMES[b.id][lang]}: ${decisionFor(b, lang)}.`);
   return [...play, ...dismissal].join(' ');
+}
+
+// "Why this colour?" for one period: shows the arithmetic behind the decision (both 3-hour means, their
+// CPCB sub-indices, which one is higher, and the mode's cut-off) so a teacher can check it by hand.
+export function whyLine(block, mode, lang) {
+  const hh = (x) => `${String(x).padStart(2, '0')}:00`;
+  if (block.status === 'unknown' || !block.peak) {
+    const hrs = block.missingHours?.length ? block.missingHours.map(hh).join(', ') : '';
+    return lang === 'hi'
+      ? `अधूरा क्यों: ${hrs || 'इस अवधि'} के लिए उपयोगी पूर्वानुमान नहीं है; जिस घंटे का डेटा न हो, वह कभी हरा नहीं माना जाता।`
+      : `Why incomplete: no usable forecast for ${hrs || 'this period'}; an hour with missing data never counts as green.`;
+  }
+  const m = MODES[mode] ?? MODES.standard;
+  const p = block.peak;
+  const a = pm25SubIndex(p.pm25);
+  const b = pm10SubIndex(p.pm10);
+  const driver = a >= b ? 'PM2.5' : 'PM10';
+  const top = Math.max(a, b);
+  const pm25 = Math.round(p.pm25);
+  const pm10 = Math.round(p.pm10);
+  if (lang === 'hi') {
+    const head = { red: 'लाल क्यों', amber: 'पीला क्यों', green: 'हरा क्यों' }[block.status];
+    const modeHi = mode === 'cautious' ? 'सतर्क स्तर' : 'सामान्य स्तर';
+    const tail = {
+      red: `लाल सीमा ${m.amberMax} से ऊपर है (${modeHi})।`,
+      amber: `हरी सीमा ${m.greenMax} से ऊपर है, पर ${m.amberMax} से ऊपर नहीं (${modeHi})।`,
+      green: `हरी सीमा ${m.greenMax} के भीतर है (${modeHi})।`,
+    }[block.status];
+    return `${head}: ${hh(p.hour)} बजे PM2.5 का 3 घंटे का औसत लगभग ${pm25} µg/m³ (सूचकांक ${a}) और PM10 लगभग ${pm10} µg/m³ (सूचकांक ${b}) है। ज़्यादा वाला, ${driver} सूचकांक ${top}, ${tail}`;
+  }
+  const modeEn = mode === 'cautious' ? 'Cautious' : 'Standard';
+  const tail = {
+    red: `is above the red line of ${m.amberMax} (${modeEn}).`,
+    amber: `is above the green limit of ${m.greenMax} but not above ${m.amberMax} (${modeEn}).`,
+    green: `is within the green limit of ${m.greenMax} (${modeEn}).`,
+  }[block.status];
+  return `Why ${block.status}: at ${hh(p.hour)} the 3-hour PM2.5 average is about ${pm25} µg/m³ (index ${a}) and PM10 about ${pm10} µg/m³ (index ${b}). The higher one, ${driver} index ${top}, ${tail}`;
 }
 
 // Indoor / lighter swaps. Shown per block kind when status is amber or red.
