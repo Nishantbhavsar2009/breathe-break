@@ -1,0 +1,103 @@
+{
+  "release": "round4-local-2026-12-02",
+  "baseCommit": "56922661c421acebab197eb23d1107e8c8957d6b",
+  "generatedAt": "2026-12-02T17:33:08.404548+00:00",
+  "deploymentStatus": "Local working-tree changes only; not committed, pushed or deployed. Production parity unverified.",
+  "node": "v26.8.2",
+  "npm": "11.19.1",
+  "contentSha256": "6a0b5f0c9ddb1be533923cc0371a39f17d42fc075960d2efc1cf079d251abed9",
+  "identityMethod": "SHA-256 of sorted UTF-8 file entries: path + NUL + lowercase SHA-256 + newline. This manifest excludes itself.",
+  "results": {
+    "npm test": {
+      "status": "passed",
+      "tests": 44,
+      "failed": 0,
+      "scope": "Node unit and DOM-substitute handler integration tests"
+    },
+    "npm run test:coverage": {
+      "status": "passed",
+      "tests": 44,
+      "productionLinePercent": 95.67,
+      "productionBranchPercent": 88.47,
+      "productionFunctionPercent": 93.18,
+      "appBranchPercent": 78.48
+    },
+    "staticArtifactPreflight": {
+      "status": "passed",
+      "javascriptSyntaxFiles": 16,
+      "localImports": 21,
+      "htmlLocalReferences": 4,
+      "markdownLocalLinks": 19,
+      "jsonFiles": 4,
+      "checks": [
+        "Node --check for all JS/MJS",
+        "HTML assets, unique IDs and anchors",
+        "local ES-module imports",
+        "current handoff Markdown targets and anchors",
+        "JSON parsing",
+        "git diff --check",
+        "snapshot/lockfile/screenshot baseline unchanged"
+      ]
+    },
+    "build": {
+      "status": "not-applicable",
+      "reason": "Static ES-module site served directly; no build script or compilation step exists."
+    },
+    "npm run serve": {
+      "status": "blocked",
+      "exitCode": 1,
+      "reason": "Socket binding PermissionError: Operation not permitted"
+    },
+    "npm run test:browser -- http://localhost:48217 /private/tmp/breathe-break-round4-local": {
+      "status": "blocked-before-assertions",
+      "exitCode": 1,
+      "reason": "Chromium MachPortRendezvousServer permission denied (1100)"
+    },
+    "independentReadOnlyReview": {
+      "status": "completed",
+      "findings": 0,
+      "limit": "Browser assertions inspected only"
+    },
+    "productionRealFeed": {
+      "status": "not-verified"
+    },
+    "humanEvaluationHindiPhoneNativePrintAssistiveTechnology": {
+      "status": "not-performed"
+    }
+  },
+  "files": {
+    "CODEX_CHANGES.md": "c2cee1fd12d35644a2ea1f93ea551c0383a01283ddc98fa37b8dd3de065d0700",
+    "README.md": "3253df7dabbddb3734d588f24d09e87c236928424ee12958e7d75683cac07aa5",
+    "SUBMISSION_PACKAGE.md": "c4f7e96f0300ea2a216d68f9ae4fede347f0054cc12507d90046eb114998639d",
+    "data/snapshots.json": "4f3d5d8822dbd6f1edd8e2671a9568fe3bfd5d5be74e02b4554f656529cd81eb",
+    "docs/REVIEW4_PLAN.md": "8a78cbc74da00e0ae57f0a6cb6f4401b9f17aa13c1d4b6d0818bf99b6f321c3d",
+    "index.html": "24001281ae54bf00de7aaaf4ef4175cd1b7a64bb7c4d222ef1b7d6e24e5e2f7d",
+    "js/app.js": "a8d547f0654d4b79f95ace76dcfb79c83321def511b97b5b527da2ec56af0b33",
+    "js/clock.js": "67517903c56df6fbd34c0064c8e839207bf52ab8d8b27eff37582dffde391c9a",
+    "js/content.js": "f98ae4acd74928e2f859966ec9e1ec3f557243f48eea19471b1258d618d26617",
+    "js/data.js": "e9f17248614ec73a56fcaf73a8aac5c921c8589fa4b199c836640b968def1849",
+    "js/naqi.js": "12fdcaacef5a77ef9817bb45caf279912a198b00d083727e0b957899d2ae482f",
+    "js/plan.js": "b32c155bc0cee9f82c8dcb3cf876617607e0bfca89c6d01f5fb038c43e0be54c",
+    "js/presets.js": "53150478b03724f92fad69062ea6115507f9ee90b5ffb3b638c895b63e966ede",
+    "package-lock.json": "2b0f9d4b891f30fe58376ca2046bfb8ab89a4af5662b9b853555b68c12bc0419",
+    "package.json": "afd937546749c2a3f3232177e08caaea0e99ec66c170f72a3fc624d4cf266308",
+    "screenshots/01-delhi-plan.png": "20deb0cb9d596cea35372981d5f4d4de0d14055350ea1f3e57e78b996e31c3c5",
+    "screenshots/02-bengaluru-plan.png": "29b7f99910cab98f760a3f30664ce74bc89b15385fdc853de240be778ef71878",
+    "screenshots/03-parent-notice.png": "a7cefe82f35cd4673efd6d27ed0e9e308bcfccc2d8536c2d5afa617e0567f158",
+    "screenshots/04-kids-page-hindi.png": "f1f89a21436bd7f1e9a2c3bc516bdebaa5eb06ba6988126fc9c5dceb633a1bea",
+    "screenshots/05-cached-fallback.png": "9c50fc6570363a328210de8bab33e8c2313526e097859eabfbb441cf73b2c6cf",
+    "screenshots/06-mobile-cached.png": "bd48fc95922c632d153484671981da2e448318e9a22d191283d93ae2dd70a89c",
+    "screenshots/07-mobile-live.png": "2c97c061f27deca0c51d6ed62fe1317b42fc33c49196c3dac07f997803b6010f",
+    "scripts/make-snapshot.mjs": "3cc93cfab5911e0ab123f21a4b57e43b9a21a0a2dc7d39dc2b269c1af7537b8d",
+    "scripts/smoke.mjs": "f323614bf128b02f2be4b6a1bc25976340b84578978814ee91ca1c984431ed88",
+    "style.css": "8a9d3e812571b1c43626588e5085b39d49b21c754289d23ecb6532b636e1ba74",
+    "test/app.test.js": "6d1d1232a79fbbb4aa8115287cdac1c0447448b5e5a8b83500bb983c797f2cac",
+    "test/clock.test.js": "048f123b27158822a45078fd381fb2ca164aa9650b24940c93c4bad71bd4169e",
+    "test/content.test.js": "315b440bda71a56763bdaa91e589f5e0ee757a270e4f711510684c354885f547",
+    "test/data.test.js": "b1e38f956c6ba7c4aca1ef8e5dac9476ad4eb64f4f79ba8efb785c639c136ea7",
+    "test/helpers/dom.js": "0378a148a4dafacfea3408cf880e2b04896e5187681c99cc722cf56ce9229823",
+    "test/naqi.test.js": "5a67e7f855961a0dd8737dc0cd6cbbb99cff155f9b909262b60cdbc8e3eaf7ff",
+    "test/plan.test.js": "1870e66bca2d8528a8906df63f4ec8ff86a9dd4765b1663065e4f64101017965",
+    "vercel.json": "cfe6fa2eb2630035fd3cc5012d8afa683583bd8cb29ab32c9a53d3bbdfe97dbc"
+  }
+}

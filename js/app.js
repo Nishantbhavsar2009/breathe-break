@@ -104,11 +104,19 @@ function init() {
   $('printBtn').addEventListener('click', () => window.print());
   window.addEventListener('beforeprint', () => { if (ready()) renderMessages(); });
   $('cachedBtn').addEventListener('click', () => setCached(!state.forceCached));
-  // One-tap judge demo: the saved Delhi sample from 30 Nov 2026 (a smoggy day), always clearly labelled as historical.
-  $('demoBtn')?.addEventListener('click', () => setCached(true, PRESETS[0], { reveal: true }));
+  $('demoBtn')?.addEventListener('click', startDemo);
   setInterval(tick, 30000);
   select(PRESETS[0]);
   syncCachedLabels();
+}
+
+// Explicit demo entry resets exploratory choices; ordinary city/source changes keep teacher settings.
+function startDemo() {
+  state.mode = 'standard';
+  state.schedule = DEFAULT_SCHEDULE.map((b) => ({ ...b }));
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+  showTab('notice');
+  setCached(true, PRESETS[0], { reveal: true });
 }
 
 function syncCachedLabels() {
@@ -171,6 +179,7 @@ async function onSearch(e) {
 async function select(place, { reveal = false } = {}) {
   const token = ++state.token;
   state.place = place;
+  syncCachedLabels();
   state.result = null;
   invalidateExports();
   setControls(false);

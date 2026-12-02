@@ -1,125 +1,69 @@
-# PRD: Remaining UniHacks review work
+# CODEX changes — round 4, 2 December 2026
 
-## 1. Problem
-Most REVIEW/REVIEW2 fixes already exist at baseline `96ace3a`. Remaining gaps weaken trust in a teacher's plan and the evidence behind the handoff.
+## Outcome and release identity
 
-## 2. Goal
-Finish feasible review code/docs work without fabricated outcomes or external publication.
+Closed both round-4 MUST FIX items in the writable application artifact and implemented the feasible demo/documentation improvements. This is an **undeployed, uncommitted local release**, based on `56922661c421acebab197eb23d1107e8c8957d6b` plus the working-tree changes identified in [docs/VERIFICATION.json](docs/VERIFICATION.json). Current production parity and live behavior are unverified. No commits, pushes, deployment, registration, terms acceptance, Devpost draft or submission occurred.
 
-## 3. Success Criteria
-Dismissal agrees across every audience; actual location time drives dates/markers; exported timestamps identify an instant; deterministic tests assert edits, mobile interactions and exports; all runnable tests pass and blocked checks are identified.
+[SUBMISSION_PACKAGE.md](SUBMISSION_PACKAGE.md) beside this file is the authoritative handoff for this pass. It explicitly supersedes the conflicting parent-folder package. Parent docs are outside the writable workspace and remain unchanged. The old CODEX_CHANGES record was overwritten as requested; earlier results are historical and are not this release's verification.
 
-## 4. Users
-Teachers, parents, children, and judges reviewing the prototype.
+## Changes made and why
 
-## 5. Scope
-In scope: targeted reliability, regression tests, accurate README and local submission handoff. Out of scope: deployment, submission, registration, teacher outreach, recordings, fluent Hindi approval, new product features.
+1. **MUST FIX 1 — truthful sample dependency.** Replaced “no internet needed” with: “No live air-quality feed needed; the website and saved sample must still load.” The UI explains that the button resets demo settings. README, handoff and script distinguish API failure from loss of access to the site/sample. No offline app-shell guarantee or new service worker was added.
+2. **MUST FIX 2 — coherent handoff.** Restored an app-local submission package, repaired README links, and separated the historical 40-test review/builder browser reports from current independent local results. Every current release-status statement says undeployed, with production parity unverified. Historical screenshots are linked and labelled as earlier assets that may show earlier defects, not current-version proof.
+3. **Rank 2 — repeatable demo after exploration.** Explicit demo entry restores Delhi, Standard mode, all five default start times, the first historical day and the parent-notice panel. School name and kids' language stay intact. Ordinary city, refresh and source changes retain the teacher's mode/timetable. Preset changes now synchronize the sample button's pressed state. Existing request tokens prevent a late live response from replacing a newer sample.
+4. **Rank 4 — stronger local verification.** Added actual-handler regressions for total network/sample failure, recovery, reset after edits, ordinary setting preservation, exact historical decisions and matching bilingual notice changes, and the late-response race. Extended desktop/phone-width browser assertions for the same reset/story and same-origin sample failure/retry/print safety. The browser assertions are implemented and reviewed, but could not execute in this sandbox. A SHA-256 manifest identifies the local runtime, tests, handoff and historical data; static references/syntax are checked separately.
+5. **Rank 5, documentation portion — lead with the decision.** Rewrote the opening and prepared a two-minute script showing historical Delhi PE **08:30 red (361) → 14:00 amber (137)** and both notice updates within 25 seconds. Amber means limited light activity under a prototype policy, not safe air. Shortened the no-runtime-AI explanation. Kept the no-teacher-evaluation disclosure, targets and blank worksheet.
 
-## 6. Existing System Check
-Read root CLAUDE.md/AGENTS.md, parent REVIEW.md/REVIEW2.md/NOTES.md/SPEC.md/SUBMISSION_PACKAGE.md; inspected all app modules, existing tests and smoke suite. Baseline working tree clean; 23 unit tests pass. No installed project skills or navigation guide found; specialized explorer unavailable (unsupported model), standard read-only agent used instead.
-
-## 7. Constraints
-Static vanilla JS, no new dependencies or secrets. Only app/ and temporary directories writable; parent handoff docs cannot be edited here. Chromium launch and local server binding are restricted in this sandbox.
-
-## 8. Proposed Approach
-Extend existing clock/content and test surfaces. Keep historical data labelled and teacher evaluation targets unclaimed.
-
-## 9. Implementation Plan (score gain per hour)
-1. Close remaining dismissal and time/export consistency gaps with regression tests.
-2. Make correctness smoke tests deterministic and strict; separate optional real-feed diagnostics.
-3. Correct documentation, prepare a repeatable historical demo and teacher evaluation worksheet.
-4. Run full available verification; document results and unresolved environment limits.
-
-## 10. Risks
-Hindi additions still need fluent review. Browser automation may be blocked. Local changes will differ from the published site until a separately authorized deployment.
-
-## 11. Open Questions
-Human-only teacher evaluation, Hindi review and recording remain pending. No implementation question blocks the scoped code/docs work.
-
-## 12. Approval
-The user's current request explicitly authorizes implementing remaining review code/docs work and tests. No commits, pushes, deployments or submissions are authorized.
-
----
-
-## Changes made (2 December 2026)
-
-Implemented in score-gain-per-hour order after checking what was already fixed:
-
-1. **Finish trust/decision consistency.** Dismissal no longer appears under “light outdoor play” in either summary, and the child period list now gives teacher-supervised waiting/pickup instructions. Cards and notice period lines keep the existing dismissal policy. The location clock now uses the device instant plus the location's IANA timezone, rather than advancing a possibly delayed API sample. Missing `current.time` no longer removes the current-hour marker. Midnight and daylight-saving transitions are covered. Invalid/missing timezone returns no relative clock instead of silently using the device timezone.
-2. **Keep provenance and freshness in exports.** Live and historical notices include full ISO UTC fetch/save timestamps and the location timezone. Copy and native `beforeprint` recalculate staleness immediately, including between periodic ticks. The existing >30-minute warning and historical warning remain inside the notice text, so print does not rely on the hidden freshness strip. The production-only test hook was removed; the smoke suite exercises the registered timer. Timetable edits replace the schedule entry without mutating it.
-3. **Make browser verification reproducible and strict.** The default smoke suite intercepts air-quality/search fixtures and blocks unexpected external requests. It now checks actual PE edits, each named period's bilingual notice line, delayed/missing API sample clocks, automatic timer updates, full-text clipboard results in both languages, print visibility, mobile notice jump/copy/language tabs/overflow, and continuing-outage retries. Clipboard failure is no longer counted as success. Real-feed checking is an opt-in diagnostic (`--real-feed`) that explicitly reports fallback as live feed unverified. Screenshots default to a new temporary folder instead of overwriting the supplied historical assets.
-4. **Disclose the actual averaging rule.** Method and README explain current-sample requirements, two-of-three valid samples, invalid earlier values excluded from means, and shorter one-/two-hour windows at the series start. Added regression assertions for those boundary cases. The existing calculation policy was not changed.
-5. **Make the handoff reviewable and honest.** README distinguishes local results from production, DOM substitutes from browser checks, and proposed evaluation from observed impact. Added app-local `SUBMISSION_PACKAGE.md`, based on the supplied parent package, with corrected claims, blank adult evaluation worksheet, and a repeatable two-minute historical story. A regression verifies the bundled Delhi 30 Nov sample: red assembly/recess/lunch, amber 14:00 PE and dismissal; moving PE to 08:30 changes it to red and changes both notices. This is a snapshot result, not a guaranteed live forecast.
-
-### Existing work retained, not claimed as new
-
-Baseline `96ace3a` already contained the earlier MUST FIX corrections: date-neutral copy; negative/non-numeric concentration handling; missing-hour coverage; timestamp alignment/calendar/order validation; historical dates/banners; initial-load guards; keyboard tabs; mobile notice shortcut and collapsed swaps; teacher evaluation targets and a two-minute script. Those implementations were read and their existing tests retained. The prior “23 tests” references were accurate for that baseline; this pass adds tests rather than merely changing a claimed count.
+No data, frozen benchmark sets, historical screenshots, dependencies, lockfile, secrets or deployment configuration changed. No sample regeneration, retraining or dataset download occurred. Existing earlier MUST FIX corrections were retained: mixed-plan consistency, missing/invalid coverage, honest indicative-index wording, initial-load guards, keyboard tabs, truthful dates, running freshness/export warnings, invalid-state print safety, dismissal-only copy and recoverable snapshot loading.
 
 ## Files touched
 
 | Files | Purpose |
 |---|---|
-| `js/clock.js`, `js/app.js`, `js/content.js` | Location clock, export provenance/staleness, dismissal consistency, immutable timetable entry update |
-| `index.html` | Explain exact averaging/coverage policy |
-| `scripts/smoke.mjs`, `package.json` | Strict deterministic browser suite, optional live diagnostic, coverage/browser commands |
-| `test/clock.test.js`, `test/content.test.js`, `test/app.test.js`, `test/helpers/dom.js`, `test/plan.test.js` | New pure-function and actual-handler regressions; stronger existing assertions; supplied snapshot demo check |
-| `README.md`, `SUBMISSION_PACKAGE.md`, `CODEX_CHANGES.md` | Accurate local handoff, evaluation/demo preparation and this record |
+| `index.html`, `js/app.js` | Truthful sample copy, explicit demo reset and pressed-state synchronization |
+| `test/app.test.js` | Four new handler integration subtests using the existing DOM substitute |
+| `scripts/smoke.mjs` | Desktop/mobile reset, 361→137 notice consistency, sample-file failure/retry and print assertions |
+| `README.md`, `SUBMISSION_PACKAGE.md` | Consistent release claims, working handoff links, evidence-first script, human evaluation preparation |
+| `docs/REVIEW4_PLAN.md`, `docs/VERIFICATION.json`, `CODEX_CHANGES.md` | Pre-approved plan, source identity/verification scope and this record |
 
-No dependencies added; lockfile, snapshot data, supplied screenshots, secrets and deployment configuration were not modified.
+## Tests and verification results
 
-## Tests run and results
-
-Environment: Node **26.8.2**. No build step or separate lint script exists.
+Environment: Node **26.8.2**, npm **11.19.1**. Existing dependencies were present; no install was needed.
 
 | Command/check | Result |
 |---|---|
-| Baseline `npm test` | **23 passed, 0 failed** |
-| New targeted clock/content tests before fixes | **5 failed as expected** (old sample clock, generic dismissal, missing historical source timestamp) |
-| Final `npm test` | **36 passed, 0 failed**, including five actual-handler subtests using a minimal DOM substitute |
-| `npm run test:coverage` | **36 passed, 0 failed**; production JS aggregate coverage recorded below |
-| `node --check js/app.js` and `node --check scripts/smoke.mjs` | Passed; other changed modules are parsed/executed by the Node suite |
-| `git diff --check` | Passed |
-| `npm run test:browser -- http://localhost:48217 /private/tmp/breathe-break-final-check` | **BLOCKED, exit 1 before any assertions**: Chromium macOS MachPortRendezvousServer permission denied (1100). This is not a browser pass. |
-| `npm run serve` | **BLOCKED**: socket binding denied, `PermissionError: [Errno 1] Operation not permitted` |
-| Alternate browser tool | Existing-page inventory readable, but opening a test tab was rejected: “MCP tool call requires approval, but approval policy is never.” No alternate browser assertions ran. |
+| New handler reset regressions before implementation: `node --test test/app.test.js` | **RED as expected:** two new reset subtests failed because edited times remained; the parent test consequently failed too |
+| Targeted handler suite after implementation | **PASS**; reset and failure assertions passed |
+| Final `npm test` | **44 passed, 0 failed**, including ten actual-handler subtests; 40-test baseline was the earlier review's result |
+| Final `npm run test:coverage` | **44 passed, 0 failed**; production JS **95.67% lines, 88.47% branches, 93.18% functions** |
+| JavaScript syntax, HTML assets/anchors, module imports and current Markdown local links | **PASS**, checked with Node `--check` and a local static-artifact preflight; details in manifest |
+| `git diff --check` | **PASS** |
+| `git diff --exit-code -- data/snapshots.json package-lock.json screenshots` | **PASS**, these baseline assets are unchanged |
+| Build | **Not applicable:** `package.json` has no build target. This static ES-module site is served directly; no bundler, compile step or generated distribution exists. Static preflight passed; this is not a claim that an absent build command ran. |
+| `npm run serve` | **BLOCKED**, exit 1: localhost socket binding denied, `PermissionError: [Errno 1] Operation not permitted` |
+| `npm run test:browser -- http://localhost:48217 /private/tmp/breathe-break-round4-local` | **BLOCKED**, exit 1 before assertions: Chromium macOS `MachPortRendezvousServer` permission denied (1100) |
+| Independent code review | **No actionable findings** in code/tests/docs. Browser assertions inspected only. Specialized reviewer role was unavailable (unsupported model); a default review agent completed the read-only review. |
 
-The Node integration tests execute the actual `app.js` handlers with substitute DOM/fetch/clock/clipboard objects. They verify delayed loading, source timestamp, dismissal child/summary rendering, stale-copy and native-beforeprint handler wiring, hourly movement and midnight labels. They do **not** verify browser clipboard permissions, visual layout, native print rendering or assistive technology. The full browser suite cannot honestly be described as green in this environment. Rerun it on a machine permitting local server/Chromium before recording or submitting.
+The expected “down” and “network disconnected” warnings come from injected failures and do not indicate failing tests. Coverage describes Node execution, including DOM substitutes, not actual browser layout/permissions, native print, accessibility, teacher usefulness or health effects. `app.js` branch coverage is **78.48%**; aggregate coverage exceeds 80%, which does not establish that every branch is tested. The existing browser suite remains blocked; the complete verification stack cannot honestly be called green in this environment.
 
-Aggregate production-JS coverage: **90.08% lines, 84.90% branches, 83.93% functions** (before a four-line formatting-only expansion in the timetable handler; final figures updated below if changed). Coverage describes Node execution, including DOM substitutes, not browser/real-world validation.
+The manifest excludes itself to avoid a circular hash. Its content identity covers the listed files only; it is not a deployment ID. Recompute it after any source or handoff edit before relying on it as the tested artifact.
 
-## Review-item disposition
+## Ranked improvements and skipped work
 
-| Review item | Disposition |
+| Round-4 rank | Disposition / reason |
 |---|---|
-| REVIEW SHOULD FIX 1 / REVIEW2 top change 1: teacher evaluation | Targets/protocol already existed; added blank worksheet and prepared scenarios. Actual teachers and feedback-driven changes remain human-dependent. |
-| REVIEW SHOULD FIX 2: repeatable walkthrough | Existing return-to-live workflow retained; historical sequence now specified and regression-checked. Continuing outage explicitly keeps warnings. |
-| REVIEW SHOULD FIX 3 / REVIEW2 SHOULD FIX 1: stronger smoke | Implemented strict fixtures/assertions; execution remains environment-blocked, not marked complete verification. |
-| REVIEW SHOULD FIX 4 / REVIEW2 trust defect 2 | Fixed remaining location-clock lag and export timestamp/freshness gaps; Node regressions pass. Actual browser print/clipboard remains pending. |
-| REVIEW SHOULD FIX 5: mobile notice workflow | Existing jump link and collapsed suggestions retained; added interaction/overflow assertions. No fresh mobile verification claimed. |
-| REVIEW2 SHOULD FIX 2: averaging gaps | Full rule disclosed and regression-tested. |
-| REVIEW2 SHOULD FIX 3: timestamps | Already implemented; retained passing malformed/calendar/ordering regressions. |
-| REVIEW2 SHOULD FIX 4: block-specific dismissal | Finished summary and children’s content in both languages. |
-| REVIEW2 SHOULD FIX 5: handoff consistency | README and app-local package corrected; parent docs are read-only here. |
-| REVIEW2 top change 2: close trust defects and demonstrate | Earlier fixes retained, residual gaps fixed and Node tests pass; browser demonstration still blocked. |
-| REVIEW2 top change 3: two-minute story | Recording setup and exact historical edit prepared; video/phone recording skipped per request. |
+| 1. Observe 2–3 teachers, revise and retest | **Human work skipped.** Requires consenting adults and real observations. Protocol/blank worksheet retained; no times, testimonials, adoption or impact invented. |
+| 2. Repeatable sample after exploration | **Implemented and Node-tested.** Explicit reset, ordinary-setting preservation, failure handling and exact historical story covered. Browser assertions added but blocked. |
+| 3. Adult Hindi/practical-school review | **Human work skipped.** Requires fluent Hindi and teacher judgments; policy expertise is separate. Existing text remains AI-assisted draft copy; arithmetic does not validate activity thresholds. |
+| 4. Verify one coherent judge artifact | **Local portion completed; browser/production portion blocked or outside scope.** Consistent authoritative package, hashes, Node tests and static checks completed. Local server/Chromium denied by sandbox. Actual submitted-URL parity/real feed, native clipboard/print, physical phone and assistive technology remain unverified. No production changes authorized. |
+| 5. Record a two-minute evidence story | **Write-up/setup/script completed; recording skipped.** Requires owner/video/voiceover and reviewed current screenshots. No video or user-study footage was produced. Supplied screenshots preserved and explicitly historical. |
 
-## Items skipped and why
+The parent `SUBMISSION_PACKAGE.md`, `README.md`, `SPEC.md`, `NOTES.md` and root `STATUS.md` are read-only here. This app-local package supersedes conflicting parent claims for this pass; reconciling/removing older parent copies remains an owner/orchestrator task. Frozen/sample data was deliberately preserved. Paid actions, outreach/messages and all public Git/deployment/Devpost actions were not performed.
 
-- **2–3 teacher observations and a real feedback-driven revision:** requires consenting adult teachers and actual observations. No fabricated times, testimonials or impact results.
-- **Fluent Hindi review:** requires a fluent human reader; new dismissal copy is still AI-assisted draft text.
-- **Video, voiceover and physical-phone pass:** requires the owner. Existing screenshots were not regenerated or represented as current.
-- **Browser desktop/mobile, native clipboard and print verification:** implemented tests, but this environment blocks Chromium/server launch and rejects an alternate browser tab. Production/live feed availability was not reverified; optional network diagnostic was not run.
-- **Parent `SUBMISSION_PACKAGE.md`, `SPEC.md`, `NOTES.md` and root `STATUS.md`:** outside the writable app workspace. Created the corrected local package here; parent package still needs owner reconciliation. Parent SPEC already avoids guaranteed live city colours; parent NOTES records the prior round rather than this pass.
-- **Dataset refresh, public deployment, Git commit/push, registration/terms/Devpost draft/submission, paid actions, outbound messages:** not performed. They are either explicitly forbidden by the task or outside its authorized local work.
+## Checkpoint and next step
 
-## Next recommended step
-
-On a browser-capable machine: start the local server, run `npm run test:browser -- http://localhost:48217`, inspect native print/mobile output, then ask teachers and a fluent Hindi reader to use the prepared protocol. Keep this local package's pending checks and no-pilot disclosure until real results exist. Any public deployment or submission remains a separate owner action.
-
-## Checkpoint
-
-- **Context:** remaining local UniHacks review code/docs work.
-- **Decisions:** extend the static app; preserve prototype/historical qualifications; keep human evidence unclaimed.
-- **Current state:** code/docs/tests updated locally; Node suite green; browser execution blocked; no external mutation.
-- **Open threads:** browser checks, parent handoff reconciliation, teacher evidence, fluent Hindi review and recording.
-- **Risks/watchouts:** local code differs from production; device clock accuracy is assumed; refreshed snapshots require rechecking the historical demo; Node coverage does not establish usability or health benefits.
+- Context: round-4 local reliability and handoff improvements under the owner's pre-approved plan.
+- Decisions: keep the existing static architecture and historical data; prioritize a repeatable decision story over more features.
+- Current state: both local MUST FIX items addressed, Node/static checks pass, browser execution blocked, local changes undeployed.
+- Open threads: human evaluation/Hindi review, native browser/device checks, current screenshots, separately authorized production verification/publication and parent-doc reconciliation.
+- Next recommended step: on a machine permitting server/Chromium, run `npm run serve` and the full deterministic browser suite, then the separate `--real-feed` diagnostic and native print/phone checks. Use the teacher protocol before claiming community usefulness. Do not deploy or submit merely because Node tests pass.

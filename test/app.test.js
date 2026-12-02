@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DEFAULT_SCHEDULE } from '../js/plan.js';
 import { createDOM } from './helpers/dom.js';
 
 test('actual app handlers preserve export freshness and location context (DOM substitute)', async (t) => {
@@ -112,5 +114,101 @@ test('actual app handlers preserve export freshness and location context (DOM su
     await dom.window.dispatch('beforeprint');
     assert.equal(dom.get('noticeHi').textContent, '');
     void pending;
+  });
+
+  await t.test('R4: the sample needs its same-origin file; total network failure shows no usable plan', async () => {
+    const requests = [];
+    globalThis.fetch = async (url) => { requests.push(String(url)); throw new Error('network disconnected'); };
+    await dom.get('demoBtn').dispatch('click');
+    await settle();
+    assert.deepEqual(requests, ['./data/snapshots.json']);
+    assert.equal(dom.get('plan').hidden, true);
+    assert.equal(dom.get('noticeEn').textContent, '');
+    assert.equal(dom.get('noticeHi').textContent, '');
+    assert.equal(dom.get('printNone').hidden, false);
+    assert.match(dom.get('banner').textContent, /Could not load/);
+  });
+
+  const inputs = () => dom.get('blocks').children.slice(0, 5).map((card) =>
+    card.children.find((el) => el.className === 'time').children.find((el) => el.tagName === 'INPUT'));
+  const editPE = async (value) => {
+    const input = inputs()[3];
+    input.value = value;
+    await input.dispatch('change');
+  };
+  await t.test('R4: demo entry resets exploratory mode, all times, day and panel while retaining school/language', async () => {
+    const snapshot = JSON.parse(readFileSync(new URL('../data/snapshots.json', import.meta.url), 'utf8'));
+    globalThis.fetch = async (url) => ({ ok: true, json: async () =>
+      String(url) === './data/snapshots.json' ? snapshot : fixture });
+    await dom.get('cachedBtn').dispatch('click'); // return to live after the failed demo
+    await settle();
+    await dom.get('modes').dispatch('click', { target: dom.get('modes').children[1] });
+    for (const input of inputs()) { input.value = '08:30'; await input.dispatch('change'); }
+    await dom.get('days').children[1].dispatch('click');
+    await dom.get('tab-kids').dispatch('click');
+    await dom.get('kidLang').dispatch('click', { target: dom.get('kidLang').children[1] });
+    const school = dom.get('school').value;
+    await dom.get('demoBtn').dispatch('click');
+    await settle();
+    assert.deepEqual(inputs().map((el) => el.value), DEFAULT_SCHEDULE.map((b) => b.start));
+    assert.deepEqual(dom.get('modes').children.map((b) => b.getAttribute('aria-pressed')), ['true', 'false']);
+    assert.match(dom.get('ttHead').textContent, /Mon 30 Nov 2026/);
+    assert.equal(dom.get('tab-notice').getAttribute('aria-selected'), 'true');
+    assert.equal(dom.get('pane-notice').hidden, false);
+    assert.equal(dom.get('pane-kids').hidden, true);
+    assert.equal(dom.get('school').value, school);
+    assert.equal(dom.get('kidLang').children[1].getAttribute('aria-pressed'), 'true');
+    assert.match(dom.get('noticeEn').textContent, /^\*\*\* HISTORICAL SAMPLE/);
+    assert.match(dom.get('noticeHi').textContent, /^\*\*\* ऐतिहासिक नमूना/);
+    assert.match(dom.get('blocks').children[3].textContent, /index 137/);
+    assert.equal(dom.get('blocks').children[3].className, 'block amber');
+    await editPE('08:30');
+    assert.equal(dom.get('blocks').children[3].className, 'block red');
+    assert.match(dom.get('blocks').children[3].textContent, /index 361/);
+    const redEn = dom.get('noticeEn').textContent;
+    const redHi = dom.get('noticeHi').textContent;
+    await editPE('14:00');
+    assert.equal(dom.get('blocks').children[3].className, 'block amber');
+    assert.notEqual(dom.get('noticeEn').textContent, redEn);
+    assert.notEqual(dom.get('noticeHi').textContent, redHi);
+  });
+
+  await t.test('R4: ordinary city/source changes preserve teacher mode and timetable; repeated demo resets', async () => {
+    await editPE('08:30');
+    await dom.get('modes').dispatch('click', { target: dom.get('modes').children[1] });
+    await dom.get('presets').children[1].dispatch('click');
+    await settle();
+    assert.equal(dom.get('demoBtn').getAttribute('aria-pressed'), 'false');
+    assert.equal(inputs()[3].value, '08:30');
+    assert.equal(dom.get('modes').children[1].getAttribute('aria-pressed'), 'true');
+    await dom.get('cachedBtn').dispatch('click'); // ordinary return to live
+    await settle();
+    assert.equal(inputs()[3].value, '08:30');
+    assert.equal(dom.get('modes').children[1].getAttribute('aria-pressed'), 'true');
+    await dom.get('demoBtn').dispatch('click');
+    await settle();
+    assert.equal(inputs()[3].value, '14:00');
+    assert.equal(dom.get('modes').children[0].getAttribute('aria-pressed'), 'true');
+    assert.match(dom.get('ttHead').textContent, /Mon 30 Nov 2026/);
+  });
+
+  await t.test('R4: a late live response cannot replace a newly selected historical demo', async () => {
+    let finishLive;
+    globalThis.fetch = () => new Promise((resolve) => {
+      finishLive = () => resolve({ ok: true, json: async () => fixture });
+    });
+    await dom.get('cachedBtn').dispatch('click'); // pending return-to-live request
+    await settle();
+    assert.equal(dom.get('plan').hidden, true);
+    await dom.get('demoBtn').dispatch('click'); // saved sample is already in memory
+    await settle();
+    assert.equal(dom.get('plan').hidden, false);
+    const notice = dom.get('noticeEn').textContent;
+    finishLive();
+    await settle();
+    assert.equal(dom.get('noticeEn').textContent, notice);
+    assert.match(notice, /^\*\*\* HISTORICAL SAMPLE/);
+    assert.match(dom.get('ttHead').textContent, /Mon 30 Nov 2026/);
+    assert.equal(dom.get('demoBtn').getAttribute('aria-pressed'), 'true');
   });
 });

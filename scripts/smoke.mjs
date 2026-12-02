@@ -216,19 +216,54 @@ check(attempts === 2 && await p.locator('#banner.cached').isVisible() && (await 
 for (const [w, h, tag] of [[1280, 900, 'desktop'], [390, 844, 'mobile']]) {
   p = await newPage({ w, h });
   await p.goto(base); await ready(p);
+  await p.click('#modes button[data-mode=cautious]');
+  await p.locator('#blocks input[type=time]').nth(3).fill('08:30');
+  await p.locator('#blocks input[type=time]').nth(3).dispatchEvent('change');
+  await p.click('#days button >> nth=1');
+  await p.fill('#school', 'Demo Review School');
+  await p.click('#tab-kids');
+  await p.click('#kidLang [data-lang=hi]');
   await p.click('#demoBtn');
   await p.waitForSelector('#banner.cached', { timeout: 10000 });
   await p.waitForFunction(() => document.querySelector('#hero h2')?.textContent.startsWith('Delhi'));
   check(await p.getAttribute('#demoBtn', 'aria-pressed') === 'true', `${tag}: demo button pressed`);
+  check(await p.getAttribute('#modes [data-mode=standard]', 'aria-pressed') === 'true' &&
+    JSON.stringify(await p.locator('#blocks input[type=time]').evaluateAll((els) => els.map((el) => el.value))) === JSON.stringify(['08:00', '10:30', '12:30', '14:00', '15:30']), `${tag}: demo resets prior mode and timetable edits`);
+  check(await p.locator('#pane-notice').isVisible() && await p.locator('#pane-kids').isHidden() &&
+    await p.inputValue('#school') === 'Demo Review School' && await p.getAttribute('#kidLang [data-lang=hi]', 'aria-pressed') === 'true', `${tag}: demo opens parent notice and retains school/language`);
   check(/30 Nov 2026/.test(await p.textContent('#ttHead')) && (await heroStatus(p)) === 'red', `${tag}: demo shows red Delhi sample for 30 Nov 2026`);
   const whys = await p.$$eval('#blocks .block .why', (e) => e.map((x) => x.textContent));
   check(whys.length === 5 && /^Why red: at \d\d:00 /.test(whys[0]) && /red line of 200/.test(whys[0]) && /लाल क्यों/.test(whys[0]), `${tag}: why-red explanation per period (EN+HI)`);
   check(/Plan loaded for Delhi.*historical sample/.test(await p.textContent('#announce')), `${tag}: screen-reader announcement`);
+  await p.locator('#blocks input[type=time]').nth(3).fill('08:30');
+  await p.locator('#blocks input[type=time]').nth(3).dispatchEvent('change');
+  let demoCards = await checkConsistency(p, `${tag}: historical morning PE`);
+  check(demoCards[3].cls === 'red' && /index 361/.test(await p.locator('#blocks .block').nth(3).textContent()), `${tag}: historical PE at 08:30 is red, index 361`);
+  const morningEn = await p.textContent('#noticeEn'); const morningHi = await p.textContent('#noticeHi');
+  await p.locator('#blocks input[type=time]').nth(3).fill('14:00');
+  await p.locator('#blocks input[type=time]').nth(3).dispatchEvent('change');
+  demoCards = await checkConsistency(p, `${tag}: historical afternoon PE`);
+  check(demoCards[3].cls === 'amber' && /index 137/.test(await p.locator('#blocks .block').nth(3).textContent()) &&
+    await p.textContent('#noticeEn') !== morningEn && await p.textContent('#noticeHi') !== morningHi, `${tag}: 14:00 PE is amber, index 137; both notices change`);
+  check((await p.textContent('#noticeEn')).startsWith('*** HISTORICAL SAMPLE') && (await p.textContent('#noticeHi')).startsWith('*** ऐतिहासिक नमूना'), `${tag}: both historical warnings survive the edit`);
   await p.screenshot({ path: `${out}/demo-${tag}.png`, fullPage: false });
   await p.click('#banner button');
   await p.waitForFunction(() => document.querySelector('#banner').hidden, null, { timeout: 15000 });
   check(await p.getAttribute('#demoBtn', 'aria-pressed') === 'false', `${tag}: banner "Back to live data" returns to live`);
 }
+// A feed outage is distinct from losing access to the same-origin saved sample.
+p = await newPage();
+await p.goto(base); await ready(p);
+await p.route('**/*', (r) => r.abort());
+await p.click('#demoBtn');
+await p.waitForSelector('#banner.error');
+check(await p.locator('#plan').isHidden() && (await p.textContent('#noticeEn')) === '' && (await p.textContent('#noticeHi')) === '', 'unreachable sample file clears old live notices and shows failure');
+await p.emulateMedia({ media: 'print' });
+check(await p.locator('#printNone').isVisible() && await p.locator('#noticeEn').isHidden(), 'sample-file failure prints only the unavailable message');
+await p.emulateMedia({ media: 'screen' });
+await p.unroute('**/*');
+await p.click('#demoBtn'); await ready(p);
+check(await p.locator('#banner.cached').isVisible(), 'sample-file failure recovers on retry');
 p = await newPage({ noApi: 'abort' });
 await p.goto(`${base}/?demo=1`); await ready(p);
 check(/30 Nov 2026/.test(await p.textContent('#ttHead')), '?demo=1 opens the saved Delhi sample');
