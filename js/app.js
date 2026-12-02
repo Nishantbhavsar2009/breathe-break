@@ -1,6 +1,6 @@
 import { PRESETS } from './presets.js';
 import { loadPlace, searchPlaces } from './data.js';
-import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, DEFAULT_SCHEDULE } from './plan.js';
+import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, audienceKey, DEFAULT_SCHEDULE } from './plan.js';
 import { naqiCategory } from './naqi.js';
 import { localNow, isStale, relativeDay, tickSignature } from './clock.js';
 import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine, decisionFor, kidDecisionFor } from './content.js';
@@ -119,6 +119,18 @@ function tick() {
   render();
 }
 
+// No previous place's decisions may stay in the DOM (screen or print) while a new plan loads or after a failure.
+function invalidateExports() {
+  $('noticeEn').textContent = '';
+  $('noticeHi').textContent = '';
+  $('kids').replaceChildren();
+  $('blocks').replaceChildren();
+  $('hero').replaceChildren();
+  state.status = null;
+  state.kidBlocks = [];
+  $('printNone').hidden = false;
+}
+
 function setControls(on) {
   for (const b of $('modes').children) b.disabled = !on;
   for (const b of $('days').children) b.disabled = !on;
@@ -151,6 +163,7 @@ async function select(place) {
   const token = ++state.token;
   state.place = place;
   state.result = null;
+  invalidateExports();
   setControls(false);
   for (const b of $('presets').children) b.setAttribute('aria-pressed', String(b.dataset.id === place.id));
   $('loading').hidden = false;
@@ -165,6 +178,7 @@ async function select(place) {
     state.date = state.dates[0];
     $('loading').hidden = true;
     $('plan').hidden = false;
+    $('printNone').hidden = true;
     renderDays();
     render();
     setControls(true);
@@ -253,7 +267,7 @@ function renderHero(s, blocks) {
   hero.replaceChildren(
     h('div', { class: 'big', 'aria-hidden': 'true', text: KID[s.status].icon }),
     h('div', {},
-      h('h2', {}, `${state.place.name}: `, ...both(DAY_VERDICT[s.status])),
+      h('h2', {}, `${state.place.name}: `, ...both(DAY_VERDICT[audienceKey(blocks, s.status)])),
       h('p', {}, h('strong', {}, `${dateLabel(state.date)}. `), summaryLine(blocks, 'en')),
       h('div', { class: 'stats' },
         s.peak && h('span', {}, `Worst scheduled hour ${String(s.peak.hour).padStart(2, '0')}:00: indicative particulate index ${s.peak.naqi} (CPCB band: ${cat.en}); 3-hour PM2.5 estimate ${Math.round(s.peak.pm25)} µg/m³`),
@@ -319,7 +333,7 @@ function renderMessages() {
   };
   $('noticeEn').textContent = parentNotice(ctx, 'en');
   $('noticeHi').textContent = parentNotice(ctx, 'hi');
-  state.status = status;
+  state.status = audienceKey(blocks, status);
   state.kidBlocks = blocks;
   state.kidDate = dateLabel(state.date);
   state.kidStale = isStale(state.result, Date.now());

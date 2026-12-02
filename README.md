@@ -50,7 +50,7 @@ npm run test:browser -- http://localhost:48217 /private/tmp/breathe-real --real-
 
 If Chromium is missing, install it with `npx playwright install chromium`. Browser screenshots go to a new temporary directory by default, preserving the supplied historical screenshots. The optional real-feed diagnostic reports fallback as **live feed not verified**; it is not a deterministic correctness result. `npm run snapshot` replaces the bundled historical data with a new API fetch; review and authorize that separately rather than treating it as a test.
 
-Current run: all 36 Node tests pass (including five handler subtests); coverage is recorded in [CODEX_CHANGES.md](CODEX_CHANGES.md). Playwright was attempted but blocked before assertions by macOS sandbox permissions, and local server binding was denied. Browser clipboard permissions, mobile layout, print rendering and production behavior are therefore **not verified by this pass**. DOM substitutes test handlers, not browser behavior.
+Current run (2 Dec 2026): all 39 Node tests pass (including six handler subtests); the headless Playwright suite passes against the local app (fixtures, desktop and phone-size, clipboard, print emulation). Not verified: a physical phone, assistive technology, fluent Hindi review, any teacher use. DOM substitutes test handlers, not browser behavior.
 
 ## Evaluation plan (targets, not results)
 No teacher test has been run yet. Targets: a correct plan and notice in under two minutes; no contradictory decisions; correct reading of incomplete or historical states; Hindi text checked by a fluent reader.

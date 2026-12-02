@@ -145,3 +145,15 @@ export function planSummary(blocks) {
   const peak = withPeak.length ? withPeak.reduce((a, b) => (b.peak.naqi > a.peak.naqi ? b : a)).peak : null;
   return { status: worst(blocks.map((b) => b.status)), counts, peak, incomplete: blocks.some((b) => b.incomplete) };
 }
+
+// Audience-level headline key. Play periods drive the "play" message; a dismissal-only change
+// is reported as 'pickup' so no audience is told play moved when only pickup changed.
+export function audienceKey(blocks, fallback = 'unknown') {
+  if (!blocks?.length) return fallback;
+  const play = worst(blocks.filter((b) => b.kind !== 'dismissal').map((b) => b.status));
+  const pickup = worst(blocks.filter((b) => b.kind === 'dismissal').map((b) => b.status));
+  const hasPlay = blocks.some((b) => b.kind !== 'dismissal');
+  if (!hasPlay) return pickup === 'green' ? 'green' : 'pickup';
+  if (play !== 'green') return play;
+  return blocks.some((b) => b.kind === 'dismissal') && pickup !== 'green' ? 'pickup' : 'green';
+}

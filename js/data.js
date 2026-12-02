@@ -30,7 +30,10 @@ export async function fetchLive(lat, lon) {
 
 let snapshotPromise;
 export function loadSnapshots() {
-  snapshotPromise ??= getJson('./data/snapshots.json', 8000);
+  snapshotPromise ??= getJson('./data/snapshots.json', 8000).catch((err) => {
+    snapshotPromise = undefined; // allow a retry after a transient failure
+    throw err;
+  });
   return snapshotPromise;
 }
 

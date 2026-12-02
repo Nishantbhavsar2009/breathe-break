@@ -85,4 +85,32 @@ test('actual app handlers preserve export freshness and location context (DOM su
     assert.match(dom.get('days').children[1].textContent, /^Today, Thu 3 Dec 2026/);
     assert.equal(dom.get('strip').children.some((c) => c.className.includes(' now')), false);
   });
+
+  await t.test('R3: place change clears notices and exposes no previous plan to print (loading, failure)', async () => {
+    now = start;
+    assert.notEqual(dom.get('noticeEn').textContent, '');
+    globalThis.fetch = () => new Promise(() => {}); // second place never answers
+    const pending = dom.get('presets').children[1].dispatch('click');
+    await settle();
+    assert.equal(dom.get('plan').hidden, true);
+    assert.equal(dom.get('noticeEn').textContent, '');
+    assert.equal(dom.get('noticeHi').textContent, '');
+    assert.equal(dom.get('kids').textContent, '');
+    assert.equal(dom.get('printNone').hidden, false);
+    now = start + 45 * 60000; // past the stale boundary, before any tick
+    await dom.window.dispatch('beforeprint');
+    assert.equal(dom.get('noticeEn').textContent, '');
+    // total failure (live and cached) keeps everything empty and shows the error
+    globalThis.fetch = () => Promise.reject(new Error('down'));
+    await dom.get('presets').children[0].dispatch('click');
+    await settle();
+    assert.equal(dom.get('plan').hidden, true);
+    assert.equal(dom.get('noticeEn').textContent, '');
+    assert.equal(dom.get('kids').textContent, '');
+    assert.equal(dom.get('printNone').hidden, false);
+    assert.match(dom.get('banner').textContent, /Could not load/);
+    await dom.window.dispatch('beforeprint');
+    assert.equal(dom.get('noticeHi').textContent, '');
+    void pending;
+  });
 });

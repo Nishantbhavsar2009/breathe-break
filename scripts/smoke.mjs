@@ -212,6 +212,33 @@ await p.click('#cachedBtn'); await ready(p); // Explicit sample mode, no API req
 await p.click('#cachedBtn'); await ready(p); // Return-to-live retry still fails.
 check(attempts === 2 && await p.locator('#banner.cached').isVisible() && (await p.textContent('#noticeEn')).startsWith('*** HISTORICAL SAMPLE'), 'return to live retries but preserves historical warnings during continuing outage');
 
+// ---- 8b. R3: dismissal-only change, and print safety while loading / after failure ----
+p = await newPage({ mutate: (j) => { for (let i = 0; i < j.hourly.time.length; i++) { const late = +j.hourly.time[i].slice(11, 13) >= 15; j.hourly.pm2_5[i] = late ? 1000 : 10; j.hourly.pm10[i] = late ? 1000 : 12; } } });
+await p.goto(base); await ready(p);
+const dcards = await p.$$eval('#blocks .block:has(.dec)', (els) => els.map((e) => e.className.split(' ')[1]));
+check(dcards.slice(0, 4).every((c) => c === 'green') && dcards[4] === 'red', `dismissal-only red (${dcards.join(',')})`);
+const dh = await p.textContent('#hero h2');
+const dn = await p.textContent('#noticeEn'); const dnh = await p.textContent('#noticeHi');
+check(!/indoor|Limit/i.test(dh) && !/moved indoors|limited|Some or all/.test(dn) && !/अंदर होंगी|सीमित/.test(dnh), 'hero and notices do not claim play moved');
+await p.click('#tab-kids');
+const kt = await p.textContent('#kids .kidhero');
+check(/Play is outside as normal/.test(kt) && !/some play is inside/i.test(kt), 'kids headline says play is outside, pickup differs');
+// print while a second place is loading
+await p.route(AQ, () => {}); // never answers
+await p.click('#presets button[data-id=mumbai]');
+await p.emulateMedia({ media: 'print' });
+check(!(await p.locator('#noticeEn').isVisible()) && !(await p.locator('#plan').isVisible()), 'print during loading shows no previous notice');
+check(await p.locator('#printNone').isVisible(), 'print shows the unavailable message');
+await p.emulateMedia({ media: 'screen' });
+// print after a failed searched place
+await p.unroute(AQ);
+await p.route(AQ, (r) => r.abort());
+await p.fill('#q', 'Pune'); await p.click('#searchForm button'); await p.click('#results button >> nth=0');
+await p.waitForSelector('#banner.error', { timeout: 15000 });
+await p.emulateMedia({ media: 'print' });
+check(!(await p.locator('#noticeEn').isVisible()) && (await p.textContent('#noticeEn')) === '' && await p.locator('#printNone').isVisible(), 'print after failed place shows no previous notice');
+await p.emulateMedia({ media: 'screen' });
+
 // ---- 9. Mobile ----
 p = await newPage({ w: 390, h: 844, noApi: 'abort' });
 await p.goto(base); await p.waitForSelector('#banner.cached', { timeout: 20000 });

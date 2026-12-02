@@ -1,6 +1,8 @@
 // All user-facing text that is not layout: block names, decisions, swaps, parent notices, kid explainer.
 // Every string exists in English (en) and Hindi (hi).
 
+import { audienceKey } from './plan.js';
+
 export const BLOCK_NAMES = {
   assembly: { en: 'Morning assembly', hi: 'सुबह की सभा (असेंबली)' },
   recess: { en: 'Short recess', hi: 'छोटा रिसेस' },
@@ -38,6 +40,7 @@ export const STATUS_LABEL = {
 
 // Headline for the whole plan, derived from the worst scheduled period (same source as cards and notices).
 export const DAY_VERDICT = {
+  pickup: { en: 'Play as scheduled; supervise dismissal', hi: 'खेल निर्धारित अनुसार; छुट्टी निगरानी में' },
   green: { en: 'Outdoor play looks fine in all periods', hi: 'सभी अवधियों में बाहर खेलना ठीक लगता है' },
   amber: { en: 'Limit outdoor play', hi: 'बाहर का खेल सीमित रखें' },
   red: { en: 'Move some or all periods indoors', hi: 'कुछ या सभी अवधियाँ अंदर रखें' },
@@ -112,6 +115,7 @@ function planLines(blocks, lang) {
 }
 
 const HEAD = {
+  pickup: { en: 'Outdoor play and PE can go ahead as scheduled. Dismissal needs supervised arrangements (see the plan below).', hi: 'बाहर का खेल और पीटी निर्धारित अनुसार हो सकते हैं। छुट्टी के समय निगरानी वाली व्यवस्था चाहिए (नीचे योजना देखें)।' },
   green: { en: 'The forecast looks suitable for normal outdoor play in every scheduled period.', hi: 'पूर्वानुमान के अनुसार सभी निर्धारित अवधियों में सामान्य रूप से बाहर खेलना ठीक लगता है।' },
   amber: { en: 'Outdoor play will be limited.', hi: 'बाहर का खेल सीमित रहेगा।' },
   red: { en: 'Some or all outdoor periods will be moved indoors.', hi: 'कुछ या सभी बाहरी अवधियाँ अंदर होंगी।' },
@@ -141,13 +145,13 @@ export function parentNotice(ctx, lang) {
   if (hi) {
     lines.push(`विषय: वायु गुणवत्ता और बाहर खेल – ${ctx.dateLabel}`, '', 'प्रिय अभिभावक,', '',
       `${school} बाहर की गतिविधि तय करने से पहले वायु गुणवत्ता का पूर्वानुमान देखता है।${est}`,
-      HEAD[ctx.status].hi, summaryLine(ctx.blocks, 'hi'), '', `${ctx.dateLabel} की योजना:`, planLines(ctx.blocks, 'hi'), '',
+      HEAD[audienceKey(ctx.blocks, ctx.status)].hi, summaryLine(ctx.blocks, 'hi'), '', `${ctx.dateLabel} की योजना:`, planLines(ctx.blocks, 'hi'), '',
       'यह एहतियात है, घबराने की बात नहीं। यदि आपके बच्चे को अस्थमा या साँस की कोई अन्य समस्या है, तो कृपया डॉक्टर की सलाह क्लास टीचर को बताएँ।', '',
       PROTOTYPE_NOTE.hi, srcLine(ctx, 'hi'), '', 'धन्यवाद,', school);
   } else {
     lines.push(`Subject: Air quality and outdoor play – ${ctx.dateLabel}`, '', 'Dear parents and guardians,', '',
       `${school} checks the air-quality forecast before deciding on outdoor activity.${est}`,
-      HEAD[ctx.status].en, summaryLine(ctx.blocks, 'en'), '', `Plan for ${ctx.dateLabel}:`, planLines(ctx.blocks, 'en'), '',
+      HEAD[audienceKey(ctx.blocks, ctx.status)].en, summaryLine(ctx.blocks, 'en'), '', `Plan for ${ctx.dateLabel}:`, planLines(ctx.blocks, 'en'), '',
       "This is a precaution, not a cause for alarm. If your child has asthma or another breathing problem, please share the doctor's advice with the class teacher.", '',
       PROTOTYPE_NOTE.en, srcLine(ctx, 'en'), '', 'Thank you,', school);
   }
@@ -155,6 +159,11 @@ export function parentNotice(ctx, lang) {
 }
 
 export const KID = {
+  pickup: {
+    icon: '🟢',
+    title: { en: 'Play is outside as normal', hi: 'खेल सामान्य रूप से बाहर होगा' },
+    text: { en: 'Home time is different this time: your teacher will tell you where to wait for pickup.', hi: 'घर जाने का समय इस बार अलग है: पिकअप के लिए कहाँ इंतज़ार करना है, यह आपके टीचर बताएँगे।' },
+  },
   green: {
     icon: '🟢',
     title: { en: 'Green day! Let\'s play outside', hi: 'हरा दिन! चलो बाहर खेलें' },

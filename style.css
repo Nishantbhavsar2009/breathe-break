@@ -82,8 +82,12 @@ a{color:var(--brand)}
 @media (max-width:560px){.hero{grid-template-columns:1fr;text-align:center}.hero .stats{justify-content:center}}
 @media print{
   body{background:#fff}.top,.panel,#hero,h2,#strip,.legend,#blocks,.tabs,.note button,.method,.foot,#pane-kids,.skip,#banner,.search,.muted.small{display:none!important}
-  #plan,#pane-notice{display:block!important}.note{border:0}
+  #plan:not([hidden]),#plan:not([hidden]) #pane-notice{display:block!important}#plan[hidden]{display:none!important}.note{border:0}
+  #printNone:not([hidden]){display:block!important}
 }
 .kidlist{list-style:none;padding:0;margin:.6rem auto 0;max-width:36ch;text-align:left;font-size:1.05rem}
 details summary{cursor:pointer;font-size:.9rem;padding:4px 0}
 button:disabled{opacity:.5;cursor:not-allowed}
+
+.printonly{display:none}
+.kidhero.pickup{background:#e0f2fe;border-color:#0369a1}
