@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildHours, statusFor, evaluateBlock, evaluateSchedule, greenWindows, planSummary, validateHourly, worst, DEFAULT_SCHEDULE, hoursForDate } from '../js/plan.js';
 import { parentNotice, summaryLine, decisionFor, BLOCK_NAMES, DECISIONS, KID, KID_SAMPLE, KID_FACTS } from '../js/content.js';
 import { localNow, isStale, relativeDay, tickSignature, STALE_MS } from '../js/clock.js';
@@ -183,7 +184,7 @@ test('R2 MUST FIX 1: no notice or kids copy calls the selected date "today" (all
     const hours = buildHours(mk(() => v, () => (v === null ? null : v * 1.1)));
     const blocks = evaluateSchedule(hours, DEFAULT_SCHEDULE, 'standard');
     const sum = planSummary(blocks);
-    assert.equal(sum.status, st === 'unknown' ? 'unknown' : sum.status);
+    assert.equal(sum.status, st);
     for (const cached of [false, true]) {
       const ctx = { school: '', dateLabel: 'Wed 2 Dec 2026', status: sum.status, aqi: 100, categoryEn: 'Moderate', categoryHi: 'मध्यम', pm25: v ?? 0, blocks, cached, fresh: cached ? null : { fetchedLabel: '10:00 AM', timezone: 'Asia/Kolkata', stale: false } };
       for (const lang of ['en', 'hi']) {
@@ -199,24 +200,61 @@ test('R2 MUST FIX 1: no notice or kids copy calls the selected date "today" (all
   for (const f of KID_FACTS) assert.ok(!/\btoday\b|आज/i.test(f.q.en + f.a.en + f.q.hi + f.a.hi));
 });
 
+test('averaging policy permits disclosed startup windows and one earlier gap, requiring current data', () => {
+  const data = mk(() => 30, () => 40);
+  data.pm2_5[0] = null;
+  const hours = buildHours(data);
+  assert.equal(hours[0].naqi, null);
+  assert.equal(hours[1].pm25, 30); // One current sample of two available at series start.
+  assert.equal(hours[2].pm25, 30); // Two valid samples of a full three-hour window.
+  const gaps = mk(() => 30, () => 40);
+  gaps.pm2_5[8] = null;
+  gaps.pm2_5[9] = null;
+  const incomplete = buildHours(gaps);
+  assert.equal(incomplete[9].naqi, null); // Current value is required.
+  assert.equal(incomplete[10].naqi, null); // Only one of three is valid.
+  assert.equal(incomplete[11].pm25, 30); // Two of three are sufficient again.
+});
+
+test('supplied historical Delhi demo has a reproducible PE edit and bilingual notice change', () => {
+  const snapshot = JSON.parse(readFileSync(new URL('../data/snapshots.json', import.meta.url), 'utf8'));
+  const hours = hoursForDate(buildHours(snapshot.cities.delhi.hourly), '2026-11-30');
+  const before = evaluateSchedule(hours, DEFAULT_SCHEDULE, 'standard');
+  assert.deepEqual(before.map((b) => b.status), ['red', 'red', 'red', 'amber', 'amber']);
+  const edited = DEFAULT_SCHEDULE.map((b) => b.id === 'pe' ? { ...b, start: '08:30' } : b);
+  const after = evaluateSchedule(hours, edited, 'standard');
+  assert.equal(after.find((b) => b.id === 'pe').status, 'red');
+  const ctx = { dateLabel: 'Mon 30 Nov 2026', cached: true, status: 'red', fresh: { fetchedLabel: snapshot.generatedAt, timezone: 'Asia/Kolkata', stale: false } };
+  for (const lang of ['en', 'hi']) {
+    const oldNotice = parentNotice({ ...ctx, blocks: before }, lang);
+    const newNotice = parentNotice({ ...ctx, blocks: after }, lang);
+    assert.notEqual(oldNotice, newNotice);
+    const pe = after.find((b) => b.id === 'pe');
+    assert.ok(newNotice.split('\n').includes(`• ${BLOCK_NAMES.pe[lang]} (08:30–09:15): ${decisionFor(pe, lang)}`));
+    assert.match(newNotice, /2026-11-30T18:46:29.118Z/);
+    assert.match(newNotice, lang === 'en' ? /^\*\*\* HISTORICAL SAMPLE/ : /^\*\*\* ऐतिहासिक नमूना/);
+  }
+});
+
 test('R2 MUST FIX 2: running clock, staleness and notice export warning', () => {
-  const res = { source: 'live', fetchedAtMs: 1_000_000, current: { time: '2026-12-01T10:10' } };
-  assert.deepEqual(localNow(res, 1_000_000), { date: '2026-12-01', hour: 10, minute: 10 });
-  assert.equal(localNow(res, 1_000_000 + 45 * 60000).hour, 10); // 10:55
-  assert.equal(localNow(res, 1_000_000 + 50 * 60000).hour, 11); // 11:00 crossing
-  assert.equal(localNow(res, 1_000_000 + 14 * 3600000).date, '2026-12-02'); // midnight crossing
-  assert.equal(isStale(res, 1_000_000 + STALE_MS), false);
-  assert.equal(isStale(res, 1_000_000 + STALE_MS + 1), true);
+  const fetchedAtMs = Date.parse('2026-12-01T04:40:00Z');
+  const res = { source: 'live', timezone: 'Asia/Kolkata', fetchedAtMs, current: { time: '2026-12-01T10:10' } };
+  assert.deepEqual(localNow(res, fetchedAtMs), { date: '2026-12-01', hour: 10, minute: 10 });
+  assert.equal(localNow(res, fetchedAtMs + 45 * 60000).hour, 10); // 10:55
+  assert.equal(localNow(res, fetchedAtMs + 50 * 60000).hour, 11); // 11:00 crossing
+  assert.equal(localNow(res, fetchedAtMs + 14 * 3600000).date, '2026-12-02'); // midnight crossing
+  assert.equal(isStale(res, fetchedAtMs + STALE_MS), false);
+  assert.equal(isStale(res, fetchedAtMs + STALE_MS + 1), true);
   assert.equal(isStale({ ...res, source: 'cached' }, 1e12), false);
-  assert.equal(relativeDay(res, '2026-12-01', 1_000_000), 'Today');
-  assert.equal(relativeDay(res, '2026-12-02', 1_000_000), 'Tomorrow');
-  assert.equal(relativeDay(res, '2026-12-02', 1_000_000 + 14 * 3600000), 'Today');
-  assert.equal(relativeDay(res, '2026-12-01', 1_000_000 + 14 * 3600000), 'Past');
-  assert.equal(relativeDay({ ...res, source: 'cached' }, '2026-12-01', 1_000_000), null);
+  assert.equal(relativeDay(res, '2026-12-01', fetchedAtMs), 'Today');
+  assert.equal(relativeDay(res, '2026-12-02', fetchedAtMs), 'Tomorrow');
+  assert.equal(relativeDay(res, '2026-12-02', fetchedAtMs + 14 * 3600000), 'Today');
+  assert.equal(relativeDay(res, '2026-12-01', fetchedAtMs + 14 * 3600000), 'Past');
+  assert.equal(relativeDay({ ...res, source: 'cached' }, '2026-12-01', fetchedAtMs), null);
   assert.equal(localNow({ source: 'live', fetchedAtMs: 1, current: {} }, 5), null);
-  assert.notEqual(tickSignature(res, 1_000_000), tickSignature(res, 1_000_000 + 50 * 60000)); // hour change
-  assert.notEqual(tickSignature(res, 1_000_000), tickSignature(res, 1_000_000 + STALE_MS + 1)); // stale change
-  assert.equal(tickSignature(res, 1_000_000), tickSignature(res, 1_000_000 + 60000)); // nothing changed
+  assert.notEqual(tickSignature(res, fetchedAtMs), tickSignature(res, fetchedAtMs + 50 * 60000)); // hour change
+  assert.notEqual(tickSignature(res, fetchedAtMs), tickSignature(res, fetchedAtMs + STALE_MS + 1)); // stale change
+  assert.equal(tickSignature(res, fetchedAtMs), tickSignature(res, fetchedAtMs + 60000)); // nothing changed
   const hours = buildHours(mk(() => 10));
   const blocks = evaluateSchedule(hours, DEFAULT_SCHEDULE, 'standard');
   const base = { school: '', dateLabel: 'Tue 1 Dec 2026', status: 'green', aqi: 20, categoryEn: 'Good', categoryHi: 'अच्छी', pm25: 10, blocks, cached: false };

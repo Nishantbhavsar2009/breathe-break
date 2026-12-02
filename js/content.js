@@ -49,14 +49,16 @@ export const PROTOTYPE_NOTE = {
   hi: 'यह क्षेत्रीय मॉडल पूर्वानुमान (Open-Meteo / CAMS) पर आधारित सांकेतिक योजना है, स्कूल के सेंसर या आधिकारिक AQI पर नहीं। सीमाएँ और 20 मिनट की शर्त परियोजना के सुझाव हैं; उपयोग से पहले शिक्षक जाँच लें।',
 };
 
-// One sentence per status group, listing the actual scheduled periods.
+// Group play periods by status; dismissal keeps its pickup/waiting decision.
 export function summaryLine(blocks, lang) {
-  const names = (st) => blocks.filter((b) => b.status === st).map((b) => BLOCK_NAMES[b.id][lang]).join(', ');
+  const names = (st) => blocks.filter((b) => b.kind !== 'dismissal' && b.status === st).map((b) => BLOCK_NAMES[b.id][lang]).join(', ');
   const labels = {
     en: { red: 'Indoors', amber: 'Light outdoor play only (20 minutes at most)', green: 'Outdoors as normal', unknown: 'Forecast incomplete (teacher decides)' },
     hi: { red: 'अंदर', amber: 'बाहर केवल हल्का खेल (अधिकतम 20 मिनट)', green: 'सामान्य रूप से बाहर', unknown: 'पूर्वानुमान अधूरा (शिक्षक तय करें)' },
   }[lang];
-  return ['red', 'unknown', 'amber', 'green'].filter((st) => names(st)).map((st) => `${labels[st]}: ${names(st)}.`).join(' ');
+  const play = ['red', 'unknown', 'amber', 'green'].filter((st) => names(st)).map((st) => `${labels[st]}: ${names(st)}.`);
+  const dismissal = blocks.filter((b) => b.kind === 'dismissal').map((b) => `${BLOCK_NAMES[b.id][lang]}: ${decisionFor(b, lang)}.`);
+  return [...play, ...dismissal].join(' ');
 }
 
 // Indoor / lighter swaps. Shown per block kind when status is amber or red.
@@ -117,15 +119,15 @@ const HEAD = {
 };
 
 function srcLine(ctx, lang) {
-  if (ctx.cached || !ctx.fresh) return '';
+  if (!ctx.fresh) return '';
   const f = ctx.fresh;
   return lang === 'hi'
-    ? `पूर्वानुमान स्रोत: लाइव, ${f.fetchedLabel} पर लिया गया (डिवाइस का समय); घंटे ${f.timezone} के स्थानीय समय में।`
-    : `Forecast source: live, fetched ${f.fetchedLabel} (device time); hours are local to ${f.timezone}.`;
+    ? `पूर्वानुमान स्रोत: ${ctx.cached ? 'ऐतिहासिक नमूना' : 'लाइव'}, ${f.fetchedLabel} पर लिया गया (UTC); घंटे ${f.timezone} के स्थानीय समय में।`
+    : `Forecast source: ${ctx.cached ? 'historical sample, saved' : 'live, fetched'} ${f.fetchedLabel} (UTC); hours are local to ${f.timezone}.`;
 }
 
 // ctx: { school, dateLabel, status, aqi, categoryEn, categoryHi, pm25, blocks, cached,
-//        fresh: { fetchedLabel, timezone, stale } (live data only) }
+//        fresh: { fetchedLabel (ISO UTC), timezone, stale } }
 export function parentNotice(ctx, lang) {
   const hi = lang === 'hi';
   const school = ctx.school?.trim() || (hi ? 'हमारा स्कूल' : 'Our school');
@@ -181,6 +183,15 @@ export const KID_DEC = {
   red: { en: 'inside', hi: 'अंदर' },
   unknown: { en: 'ask your teacher', hi: 'टीचर से पूछो' },
 };
+
+const KID_DISMISSAL = {
+  green: { en: 'go home as your teacher directs', hi: 'टीचर के निर्देश के अनुसार घर जाओ' },
+  amber: { en: 'wait with your teacher; keep outdoor waiting short', hi: 'टीचर के साथ इंतज़ार करो; बाहर कम इंतज़ार करो' },
+  red: { en: 'wait inside with your teacher until pickup', hi: 'लेने आने तक अंदर टीचर के साथ इंतज़ार करो' },
+  unknown: KID_DEC.unknown,
+};
+
+export const kidDecisionFor = (block, lang) => (block.kind === 'dismissal' ? KID_DISMISSAL : KID_DEC)[block.status][lang];
 
 export const KID_SAMPLE = {
   en: 'This is a saved example from an earlier day, not current air quality.',

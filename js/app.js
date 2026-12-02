@@ -3,7 +3,7 @@ import { loadPlace, searchPlaces } from './data.js';
 import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, DEFAULT_SCHEDULE } from './plan.js';
 import { naqiCategory } from './naqi.js';
 import { localNow, isStale, relativeDay, tickSignature } from './clock.js';
-import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_DEC, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine, decisionFor } from './content.js';
+import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine, decisionFor, kidDecisionFor } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -95,12 +95,14 @@ function init() {
   });
   document.querySelectorAll('[data-copy]').forEach((b) =>
     b.addEventListener('click', async () => {
+      renderMessages(); // Refresh export warnings even between scheduled clock ticks.
       const txt = $(b.dataset.copy).textContent;
       const old = b.textContent;
       try { await navigator.clipboard.writeText(txt); b.textContent = 'Copied'; } catch { b.textContent = 'Select the text and copy'; }
       setTimeout(() => (b.textContent = old), 1600);
     }));
   $('printBtn').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => { if (ready()) renderMessages(); });
   $('cachedBtn').addEventListener('click', () => {
     state.forceCached = !state.forceCached;
     $('cachedBtn').textContent = state.forceCached ? 'Return to live data' : 'Simulate API outage (use cached snapshot)';
@@ -116,7 +118,6 @@ function tick() {
   if (!ready() || tickSignature(state.result, Date.now()) === state.sig) return;
   render();
 }
-window.__breatheTick = tick;
 
 function setControls(on) {
   for (const b of $('modes').children) b.disabled = !on;
@@ -236,7 +237,7 @@ function renderFresh() {
   const box = $('fresh');
   const note = r.source === 'cached'
     ? `Historical sample saved ${new Date(r.fetchedAt).toUTCString().replace('GMT', 'UTC')}. Times are local to ${r.timezone}.`
-    : `Live forecast fetched ${new Date(r.fetchedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (your device time). Hours are local to ${r.timezone}.${isStale(r, Date.now()) ? ' This is more than 30 minutes old: refresh before relying on it.' : ''}`;
+    : `Live forecast fetched ${new Date(r.fetchedAtMs).toISOString()} (UTC). Hours are local to ${r.timezone}.${isStale(r, Date.now()) ? ' This is more than 30 minutes old: refresh before relying on it.' : ''}`;
   box.replaceChildren(note + ' ', h('button', { type: 'button', class: 'link', id: 'refreshBtn', onclick: () => select(state.place), text: 'Refresh' }));
 }
 
@@ -283,7 +284,11 @@ function renderBlocks(blocks) {
     const swaps = (SWAPS[b.status]?.[b.kind] ?? []);
     const input = h('input', { type: 'time', value: b.start, min: '06:00', max: '17:30', step: '300', 'aria-label': `Start time for ${BLOCK_NAMES[b.id].en}`,
       onchange: (e) => {
-        if (/^\d\d:\d\d$/.test(e.target.value) && e.target.value >= '06:00' && e.target.value <= '17:30') { state.schedule[i].start = e.target.value; render(); } else e.target.value = state.schedule[i].start;
+        const value = e.target.value;
+        if (/^\d\d:\d\d$/.test(value) && value >= '06:00' && value <= '17:30') {
+          state.schedule = state.schedule.map((entry, index) => index === i ? { ...entry, start: value } : entry);
+          render();
+        } else e.target.value = state.schedule[i].start;
       } });
     return h('article', { class: `block ${b.status}` },
       h('h3', {}, h('span', {}, BLOCK_NAMES[b.id].en), h('span', { class: 'badge', text: `${ICON[b.status]} ${STATUS_LABEL[b.status].en}` })),
@@ -310,9 +315,7 @@ function renderMessages() {
     school: $('school').value, dateLabel: dateLabel(state.date), status,
     aqi: s?.peak?.naqi ?? null, categoryEn: cat?.en, categoryHi: cat?.hi, pm25: s?.peak?.pm25 ?? null,
     blocks, cached: state.result.source === 'cached',
-    fresh: state.result.source === 'live'
-      ? { fetchedLabel: new Date(state.result.fetchedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), timezone: state.result.timezone, stale: isStale(state.result, Date.now()) }
-      : null,
+    fresh: { fetchedLabel: new Date(state.result.fetchedAt).toISOString(), timezone: state.result.timezone, stale: isStale(state.result, Date.now()) },
   };
   $('noticeEn').textContent = parentNotice(ctx, 'en');
   $('noticeHi').textContent = parentNotice(ctx, 'hi');
@@ -332,7 +335,7 @@ function renderKids() {
     h('div', { class: `kidhero ${st}`, lang: L }, h('div', { class: 'big', 'aria-hidden': 'true', text: k.icon }), h('h3', { text: k.title[L] }), h('p', { text: k.text[L] }),
       h('p', { class: 'small', text: `${state.kidDate}${cached ? ' · ' + KID_SAMPLE[L] : ''}` }),
       state.kidStale && h('p', { class: 'small', text: L === 'hi' ? 'यह पूर्वानुमान पुराना हो सकता है; टीचर रिफ़्रेश करें।' : 'This forecast may be out of date; teacher to refresh.' }),
-      h('ul', { class: 'kidlist' }, (state.kidBlocks ?? []).map((b) => h('li', { text: `${BLOCK_NAMES[b.id][L]} (${b.start}): ${KID_DEC[b.status][L]}` })))),
+      h('ul', { class: 'kidlist' }, (state.kidBlocks ?? []).map((b) => h('li', { text: `${BLOCK_NAMES[b.id][L]} (${b.start}): ${kidDecisionFor(b, L)}` })))),
     h('div', { class: 'facts', lang: L }, KID_FACTS.map((f) => h('div', { class: 'fact' }, h('h4', { text: f.q[L] }), h('p', { text: f.a[L] })))));
 }
 

@@ -1,10 +1,12 @@
-// Headless regression suite. Usage: node scripts/smoke.mjs <baseUrl> [outDir]
-// Correctness checks run against deterministic fixtures (intercepted API); a separate
-// real-feed check at the end confirms the live API still works end to end.
+// Usage: node scripts/smoke.mjs [baseUrl] [outDir] [--real-feed]
+// Default: deterministic fixtures, no external requests. --real-feed adds an explicitly
+// network-dependent diagnostic; cached fallback never counts as a verified live feed.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
-const base = process.argv[2] ?? 'http://localhost:48217';
-const out = process.argv[3] ?? 'screenshots';
+const args = process.argv.slice(2).filter((arg) => arg !== '--real-feed');
+const realFeed = process.argv.includes('--real-feed');
+const base = args[0] ?? 'http://localhost:48217';
+const out = args[1] ?? `/private/tmp/breathe-break-smoke-${Date.now()}`;
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const errors = [];
@@ -30,11 +32,17 @@ function fixture(day1, now, mutate) {
   return j;
 }
 async function newPage({ w = 1280, h = 900, day1 = '2026-12-02', now = '2026-12-02T10:10', mutate, noApi, clock = true, perms = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(perms ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}) });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', ...(perms ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}) });
+  if (noApi !== false) await ctx.route('**/*', (r) => {
+    if (new URL(r.request().url()).origin === new URL(base).origin) return r.continue();
+    fail(`unexpected external request in fixture suite: ${new URL(r.request().url()).origin}`);
+    return r.abort();
+  });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) errors.push(m.text()); });
-  if (clock) await p.clock.install({ time: new Date('2026-12-02T04:40:00Z') });
+  // Keep the browser instant consistent with the fixture's local India clock, including midnight.
+  if (clock) await p.clock.install({ time: new Date(`${now}:00+05:30`) });
   if (noApi === 'abort') await p.route(AQ, (r) => r.abort());
   else if (noApi) await p.route(AQ, (r) => r.fulfill({ json: noApi }));
   else if (noApi !== false && day1) await p.route(AQ, (r) => r.fulfill({ json: fixture(day1, now, mutate) }));
@@ -43,9 +51,29 @@ async function newPage({ w = 1280, h = 900, day1 = '2026-12-02', now = '2026-12-
 }
 const ready = (p) => p.waitForSelector('#plan:not([hidden])', { timeout: 25000 });
 const heroStatus = async (p) => (await p.getAttribute('#hero', 'class')).split(' ')[1];
-const tick = (p) => p.evaluate(() => window.__breatheTick());
 const nowMarker = (p) => p.$$eval('#strip .cell.now', (c) => c.map((x) => x.textContent));
 const pageText = (p) => p.textContent('main');
+async function checkConsistency(p, label) {
+  const cards = await p.$$eval('#blocks .block:has(.dec)', (els) => els.map((e) => ({
+    cls: e.className.split(' ')[1], name: e.querySelector('h3 span').textContent, nameHi: e.querySelector('.hi').textContent,
+    decEn: e.querySelector('.dec span:nth-child(1)').textContent, decHi: e.querySelector('.dec .hi').textContent.replace(/^ · /, ''),
+    start: e.querySelector('input[type=time]').value, ends: e.querySelector('.time').textContent.match(/ends (\d\d:\d\d)/)[1],
+  })));
+  const worstCard = cards.reduce((w, c) => (RANK[c.cls] > RANK[w] ? c.cls : w), 'green');
+  check((await heroStatus(p)) === worstCard, `${label}: hero agrees with worst scheduled card`);
+  const en = await p.textContent('#noticeEn'); const hi = await p.textContent('#noticeHi');
+  check(cards.length === 5 && cards.every((c) => en.split('\n').includes(`• ${c.name} (${c.start}–${c.ends}): ${c.decEn}`) && hi.split('\n').includes(`• ${c.nameHi} (${c.start}–${c.ends}): ${c.decHi}`)), `${label}: each EN/HI notice line matches its own period`);
+  return cards;
+}
+async function checkCopy(p, id, label) {
+  const expected = await p.textContent(`#${id}`);
+  await p.click(`[data-copy=${id}]`);
+  await p.waitForFunction((target) => document.querySelector(`[data-copy=${target}]`).textContent === 'Copied', id);
+  const copied = await p.evaluate(() => navigator.clipboard.readText());
+  check(copied === expected, label);
+}
+
+try {
 
 // ---- 1. Plan, consistency (per-period match in both languages) ----
 let p = await newPage();
@@ -53,20 +81,16 @@ await p.goto(base);
 await ready(p);
 check((await p.locator('#banner.cached').count()) === 0, 'fixture plan loaded as live');
 await p.screenshot({ path: `${out}/01-delhi-plan.png`, fullPage: true });
-const cards = await p.$$eval('#blocks .block:has(.dec)', (els) => els.map((e) => ({
-  cls: e.className.split(' ')[1], name: e.querySelector('h3 span').textContent, nameHi: e.querySelector('.hi').textContent,
-  decEn: e.querySelector('.dec span:nth-child(1)').textContent, decHi: e.querySelector('.dec .hi').textContent.replace(/^ · /, ''),
-  start: e.querySelector('input[type=time]').value, ends: e.querySelector('.time').textContent.match(/ends (\d\d:\d\d)/)[1],
-})));
-const fmt12 = (t) => t;
-const worstCard = cards.reduce((w, c) => (RANK[c.cls] > RANK[w] ? c.cls : w), 'green');
-check((await heroStatus(p)) === worstCard, `hero status (${await heroStatus(p)}) == worst card (${worstCard})`);
+await checkConsistency(p, 'initial plan');
 const nEn = await p.textContent('#noticeEn'); const nHi = await p.textContent('#noticeHi');
-const toHHMM = async (c) => c; // card start is HH:MM in the input value already
-check(cards.every((c) => nEn.includes(`• ${c.name} (${c.start}–${c.ends}): ${c.decEn}`) && nHi.includes(`• ${c.nameHi} (${c.start}–${c.ends}): ${c.decHi}`)), 'each period line (name, time, decision) matches its card in EN and HI');
 check(!/\btoday\b|NAQI/i.test(nEn) && !/आज/.test(nHi), 'notices contain no "today"/"NAQI"');
 check(!/\bfalse\b|undefined|NaN/.test(await pageText(p)), 'no stray false/undefined/NaN text');
 check(/Forecast source: live, fetched/.test(nEn), 'notice carries fetch source/time');
+const peBefore = await p.locator('#blocks .block:has(.dec)').nth(3).getAttribute('class');
+await p.locator('#blocks input[type=time]').nth(3).fill('08:30');
+await p.locator('#blocks input[type=time]').nth(3).dispatchEvent('change');
+const editedCards = await checkConsistency(p, 'edited PE');
+check(editedCards[3].start === '08:30' && editedCards[3].cls === 'red' && !peBefore.includes('red'), 'editing PE changes its time and decision');
 
 // ---- 2. Modes, school name, keyboard tabs, kids ----
 await p.click('#modes button[data-mode=cautious]');
@@ -94,24 +118,31 @@ const tEn = await p.textContent('#noticeEn'); const tHi = await p.textContent('#
 check(tEn.includes(`Plan for ${dateStr}:`) && tHi.includes(`${dateStr} की योजना:`) && !/\btoday\b/i.test(tEn) && !/आज/.test(tHi), `tomorrow notice names ${dateStr}, no "today"`);
 check(/3 Dec 2026/.test(await p.textContent('#kids')), 'kids panel shows tomorrow\'s date');
 
+// The API sample timestamp can lag the actual location clock or be absent.
+p = await newPage({ mutate: (j) => { j.current.time = '2026-12-02T09:45'; } });
+await p.goto(base); await ready(p);
+check(/10h/.test((await nowMarker(p))[0] ?? ''), 'location now marker ignores an older current-reading timestamp');
+p = await newPage({ mutate: (j) => { delete j.current; } });
+await p.goto(base); await ready(p);
+check(/10h/.test((await nowMarker(p))[0] ?? '') && /^Today,/.test(await p.locator('#days button').first().textContent()), 'location timezone supplies the running clock without current readings');
+
 // ---- 4. Freshness: hour crossing, stale, copy + print ----
 p = await newPage({ perms: true });
 await p.goto(base); await ready(p);
 check((await nowMarker(p)).length === 1 && /10h/.test((await nowMarker(p))[0]), 'now marker at 10h');
-await p.clock.fastForward(45 * 60 * 1000); await tick(p); // 10:55, stale (>30 min)
+await p.clock.fastForward(45 * 60 * 1000); // Automatic interval tick: 10:55, stale (>30 min).
 check(/more than 30 minutes old/.test(await p.textContent('#fresh')), 'fetch line warns after 30 minutes');
 const stale = await p.textContent('#noticeEn');
 check(stale.startsWith('*** FORECAST MAY BE OUT OF DATE') && (await p.textContent('#noticeHi')).startsWith('*** पूर्वानुमान पुराना'), 'stale warning is inside both exported notices');
 check(/may be out of date/.test(await p.textContent('#kids')), 'kids panel shows stale warning');
 check(/10h/.test((await nowMarker(p))[0]), 'now marker still 10h at 10:55');
-await p.clock.fastForward(10 * 60 * 1000); await tick(p); // 11:05
+await p.clock.fastForward(10 * 60 * 1000); // Automatic interval tick: 11:05.
 check(/11h/.test((await nowMarker(p))[0] ?? ''), 'now marker moves to 11h after the hour is crossed (no click)');
 await p.click('#tab-notice');
-await p.click('[data-copy=noticeEn]');
-const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(() => null);
-check(clip === null || clip.startsWith('*** FORECAST MAY BE OUT OF DATE'), clip === null ? 'clipboard unavailable here (skipped)' : 'copied notice keeps the stale warning');
+await checkCopy(p, 'noticeEn', 'copied English notice exactly preserves the stale warning');
+await checkCopy(p, 'noticeHi', 'copied Hindi notice exactly preserves the stale warning');
 await p.emulateMedia({ media: 'print' });
-check(await p.evaluate(() => { const el = document.getElementById('noticeEn'); return el.offsetParent !== null && /OUT OF DATE/.test(el.textContent); }), 'print view still shows the notice with its warning');
+check(await p.evaluate(() => ['noticeEn', 'noticeHi'].every((id) => { const el = document.getElementById(id); return el.offsetParent !== null && el.textContent.startsWith('*** '); })), 'print view keeps both notices and warnings visible');
 await p.emulateMedia({ media: 'screen' });
 await p.click('#refreshBtn');
 await p.waitForFunction(() => !/more than 30 minutes/.test(document.getElementById('fresh').textContent));
@@ -122,7 +153,7 @@ p = await newPage({ day1: '2026-12-01', now: '2026-12-01T23:50' });
 await p.goto(base); await ready(p);
 let d = await p.$$eval('#days button', (b) => b.map((x) => x.textContent));
 check(/^Today, .*1 Dec/.test(d[0]) && /^Tomorrow, .*2 Dec/.test(d[1]), `before midnight: ${d.join(' | ')}`);
-await p.clock.fastForward(15 * 60 * 1000); await tick(p);
+await p.clock.fastForward(15 * 60 * 1000);
 d = await p.$$eval('#days button', (b) => b.map((x) => x.textContent));
 check(/\(past\)/.test(d[0]) && /^Today, .*2 Dec/.test(d[1]), `after midnight: ${d.join(' | ')}`);
 
@@ -171,22 +202,55 @@ await p.click('#cachedBtn');
 await p.waitForFunction(() => document.querySelector('#banner').hidden, null, { timeout: 15000 });
 ok('return to live data hides banner');
 
+// A retry cannot promise live data when the real outage continues.
+p = await newPage({ noApi: 'abort' });
+let attempts = 0;
+await p.route(AQ, (r) => { attempts++; return r.abort(); });
+await p.goto(base); await ready(p);
+check(attempts === 1 && await p.locator('#banner.cached').isVisible(), 'initial ongoing outage uses historical fallback');
+await p.click('#cachedBtn'); await ready(p); // Explicit sample mode, no API request.
+await p.click('#cachedBtn'); await ready(p); // Return-to-live retry still fails.
+check(attempts === 2 && await p.locator('#banner.cached').isVisible() && (await p.textContent('#noticeEn')).startsWith('*** HISTORICAL SAMPLE'), 'return to live retries but preserves historical warnings during continuing outage');
+
 // ---- 9. Mobile ----
 p = await newPage({ w: 390, h: 844, noApi: 'abort' });
 await p.goto(base); await p.waitForSelector('#banner.cached', { timeout: 20000 });
 ok('API blocked -> auto cached fallback (mobile)');
 await p.screenshot({ path: `${out}/06-mobile-cached.png`, fullPage: true });
-p = await newPage({ w: 390, h: 844 });
+p = await newPage({ w: 390, h: 844, perms: true });
 await p.goto(base); await ready(p);
+check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile plan has no horizontal overflow');
+check(await p.locator('#blocks details').count() > 0 && await p.locator('#blocks details[open]').count() === 0, 'mobile activity swaps start collapsed');
+await p.click('a[href="#messages"]');
+check(await p.evaluate(() => { const r = document.getElementById('messages').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'mobile notice jump brings Messages into the viewport');
+await checkCopy(p, 'noticeEn', 'mobile English copy matches the full notice');
+await checkCopy(p, 'noticeHi', 'mobile Hindi copy matches the full notice');
+await p.click('#tab-kids');
+await p.click('#kidLang [data-lang=hi]');
+check(await p.locator('#pane-kids').isVisible() && await p.locator('#kids [lang=hi]').count() > 0, 'mobile Kids tab and Hindi switch work');
+await p.click('#tab-notice');
+check(await p.locator('#pane-notice').isVisible() && await p.locator('#pane-kids').isHidden(), 'mobile returns to the parent notice');
+check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile notices and kids interactions preserve the viewport width');
 await p.screenshot({ path: `${out}/07-mobile-live.png`, fullPage: true });
 
-// ---- 10. Real feed (not deterministic: reports, fails only on page errors) ----
-p = await newPage({ noApi: false, clock: false });
-await p.unroute?.(AQ);
-await p.goto(base); await ready(p);
-const real = (await p.locator('#banner.cached').count()) ? 'cached fallback' : 'live';
-console.log(`info real-feed check: ${real}; hero ${await heroStatus(p)}; fresh line: ${(await p.textContent('#fresh')).slice(0, 60)}`);
+// ---- 10. Optional network diagnostic; never required by fixture correctness tests ----
+if (realFeed) {
+  p = await newPage({ noApi: false, clock: false });
+  await p.goto(base); await ready(p);
+  if (await p.locator('#banner.cached').isVisible()) {
+    console.log('diagnostic real-feed: HISTORICAL FALLBACK; live feed NOT verified (API may be unavailable).');
+  } else {
+    const fresh = await p.textContent('#fresh');
+    check(/Live forecast fetched/.test(fresh), 'real-feed diagnostic identifies a live result');
+    console.log(`diagnostic real-feed: LIVE; hero ${await heroStatus(p)}; ${fresh}`);
+  }
+}
 
 if (errors.length) fail('console/page errors: ' + errors.join(' | ')); else ok('no console/page errors');
-await browser.close();
-if (failed) process.exit(1);
+console.log(`Fixture screenshots: ${out}`);
+} catch (error) {
+  fail(error.stack ?? String(error));
+} finally {
+  await browser.close();
+}
+if (failed) process.exitCode = 1;

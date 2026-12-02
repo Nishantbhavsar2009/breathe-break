@@ -1,15 +1,20 @@
-// Running clock for the displayed location. The API gives the place's local time at fetch
-// (current.time, no zone suffix); we advance it by the elapsed device time since the fetch,
-// so "now", Today/Tomorrow and staleness stay right in a tab left open.
+// Location clock uses the device instant and the API's IANA timezone, not the
+// API sample time (which can lag). This also follows daylight-saving transitions.
 export const STALE_MS = 30 * 60 * 1000;
 
 export function localNow(result, nowMs) {
-  const c = result?.current?.time;
-  if (!c || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(c) || typeof result.fetchedAtMs !== 'number') return null;
-  const base = Date.parse(`${c}:00Z`); // treated as a naive clock reading, not a real UTC instant
-  if (Number.isNaN(base)) return null;
-  const iso = new Date(base + Math.max(0, nowMs - result.fetchedAtMs)).toISOString();
-  return { date: iso.slice(0, 10), hour: Number(iso.slice(11, 13)), minute: Number(iso.slice(14, 16)) };
+  if (!result?.timezone || !Number.isFinite(nowMs)) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: result.timezone, calendar: 'gregory', numberingSystem: 'latn',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(nowMs));
+    const p = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minute: Number(p.minute) };
+  } catch {
+    return null; // An unavailable/invalid zone must not silently use the device zone.
+  }
 }
 
 export const isStale = (result, nowMs) =>
