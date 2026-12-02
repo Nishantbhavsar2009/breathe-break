@@ -22,6 +22,7 @@
     <section class="panel" aria-labelledby="where">
       <h2 id="where">1. Where is your school?</h2>
       <div class="chips" id="presets" role="group" aria-label="Preset cities"></div>
+      <div class="demo"><button type="button" id="demoBtn" aria-pressed="false">See a smog day: Delhi, 30 Nov 2026 (saved sample)</button><span class="muted small">One tap, no internet needed: watch a polluted morning turn the timetable red.</span></div>
       <form class="search" id="searchForm" role="search">
         <label for="q" class="sr">Search for another place</label>
         <input id="q" type="search" placeholder="Or search any town or city" autocomplete="off" maxlength="60">
@@ -52,7 +53,8 @@
     <div id="banner" class="banner" role="status" hidden></div>
     <div id="loading" class="loading" role="status">Loading air quality…</div>
 
-    <section id="plan" class="plan" hidden aria-live="polite">
+    <p id="announce" class="sr" role="status"></p>
+    <section id="plan" class="plan" hidden>
       <div id="hero" class="hero"></div>
 
       <p id="fresh" class="muted small"></p>
@@ -97,6 +99,7 @@
         <li><strong>Index:</strong> each hour's PM2.5 and PM10 use a trailing window of up to three hours. Both pollutants need a valid current reading and at least two valid samples in a full three-hour window; a missing earlier sample is excluded from the mean. At the start of the series, shorter one- or two-hour windows require at least half their samples, so an estimate can use just one sample. Negative or non-numeric readings count as missing. The means are converted with the <a href="https://cpcb.nic.in/air-quality-standard/" rel="noopener">CPCB National Air Quality Index</a> particulate breakpoints; the worse of the two is shown as an <em>indicative particulate index</em>. It is not the official AQI: CPCB's AQI uses 24-hour averages and at least three pollutants. Every hour a period overlaps must have a usable estimate; otherwise the period is flagged incomplete and never receives an unconditional green recommendation.</li>
         <li><strong>Traffic light:</strong> Standard: green up to index 100, amber 101 to 200, red above 200. Cautious lowers the thresholds: green up to 50, amber to 150, red above. The cut-offs and the 20-minute amber limit are this project's suggestions, not official advice. Final decisions stay with teachers and local guidance.</li>
         <li><strong>Why it matters:</strong> <a href="https://www.unicef.org/reports/clean-air-children" rel="noopener">UNICEF (2016)</a> estimated 300 million children live where outdoor air is at least six times above international guidelines. The <a href="https://www.stateofglobalair.org/" rel="noopener">State of Global Air 2024</a>, with UNICEF, linked air pollution to about 709,000 deaths of under-fives in 2021. For context, WHO's 2021 24-hour guideline values are 15 µg/m³ for PM2.5 and 45 µg/m³ for PM10; this app's 3-hour estimates are not directly comparable with them.</li>
+        <li><strong>Why no AI model decides:</strong> every colour comes from published CPCB breakpoints and the cut-offs above, and each period shows its own "Why red/amber/green" arithmetic, so a teacher can check any decision by hand. For a child-safety call we chose rules that can be audited over a model that could invent advice. (The underlying forecast is the CAMS atmospheric model, not machine learning.)</li>
         <li><strong>Privacy:</strong> no accounts, no tracking, no child data. The optional school name stays in your browser tab and is never sent anywhere.</li>
       </ul>
       <p class="muted small">Built with Claude Code and Codex; the team reviewed, directed and tested all code. <button type="button" class="link" id="cachedBtn">Simulate API outage (use cached snapshot)</button></p>

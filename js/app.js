@@ -3,7 +3,7 @@ import { loadPlace, searchPlaces } from './data.js';
 import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, audienceKey, DEFAULT_SCHEDULE } from './plan.js';
 import { naqiCategory } from './naqi.js';
 import { localNow, isStale, relativeDay, tickSignature } from './clock.js';
-import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine, decisionFor, kidDecisionFor } from './content.js';
+import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, whyLine, summaryLine, decisionFor, kidDecisionFor } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -15,7 +15,7 @@ const state = {
   mode: 'standard',
   schedule: DEFAULT_SCHEDULE.map((b) => ({ ...b })),
   kidLang: 'en',
-  forceCached: new URLSearchParams(location.search).get('cached') === '1',
+  forceCached: ['cached', 'demo'].some((k) => new URLSearchParams(location.search).get(k) === '1'),
   token: 0,
 };
 
@@ -56,7 +56,7 @@ function dayLabel(d) {
 function init() {
   const presets = $('presets');
   for (const p of PRESETS) {
-    presets.append(h('button', { type: 'button', 'data-id': p.id, 'aria-pressed': 'false', onclick: () => select(p), text: p.name }));
+    presets.append(h('button', { type: 'button', 'data-id': p.id, 'aria-pressed': 'false', onclick: () => select(p, { reveal: true }), text: p.name }));
   }
   $('searchForm').addEventListener('submit', onSearch);
   $('modes').addEventListener('click', (e) => {
@@ -103,14 +103,23 @@ function init() {
     }));
   $('printBtn').addEventListener('click', () => window.print());
   window.addEventListener('beforeprint', () => { if (ready()) renderMessages(); });
-  $('cachedBtn').addEventListener('click', () => {
-    state.forceCached = !state.forceCached;
-    $('cachedBtn').textContent = state.forceCached ? 'Return to live data' : 'Simulate API outage (use cached snapshot)';
-    if (state.place) select(state.place);
-  });
+  $('cachedBtn').addEventListener('click', () => setCached(!state.forceCached));
+  // One-tap judge demo: the saved Delhi sample from 30 Nov 2026 (a smoggy day), always clearly labelled as historical.
+  $('demoBtn')?.addEventListener('click', () => setCached(true, PRESETS[0], { reveal: true }));
   setInterval(tick, 30000);
-  if (state.forceCached) $('cachedBtn').textContent = 'Return to live data';
   select(PRESETS[0]);
+  syncCachedLabels();
+}
+
+function syncCachedLabels() {
+  $('cachedBtn').textContent = state.forceCached ? 'Return to live data' : 'Simulate API outage (use cached snapshot)';
+  $('demoBtn')?.setAttribute('aria-pressed', String(state.forceCached && state.place?.id === 'delhi'));
+}
+
+function setCached(on, place = state.place, opts = {}) {
+  state.forceCached = on;
+  if (place) select(place, opts);
+  syncCachedLabels();
 }
 
 // Redraw only when something time-dependent changed (hour, date, stale), so editing is not disturbed.
@@ -152,14 +161,14 @@ async function onSearch(e) {
   try {
     const res = await searchPlaces($('q').value);
     list.replaceChildren(...(res.length
-      ? res.map((r) => h('li', {}, h('button', { type: 'button', onclick: () => { list.replaceChildren(); select(r); }, text: `${r.name}, ${r.state}` })))
+      ? res.map((r) => h('li', {}, h('button', { type: 'button', onclick: () => { list.replaceChildren(); select(r, { reveal: true }); }, text: `${r.name}, ${r.state}` })))
       : [h('li', { class: 'muted', text: 'No places found.' })]));
   } catch {
     list.replaceChildren(h('li', { class: 'muted', text: 'Search is unavailable offline. Pick a preset city.' }));
   }
 }
 
-async function select(place) {
+async function select(place, { reveal = false } = {}) {
   const token = ++state.token;
   state.place = place;
   state.result = null;
@@ -182,6 +191,8 @@ async function select(place) {
     renderDays();
     render();
     setControls(true);
+    announce();
+    if (reveal) revealHero();
   } catch (err) {
     if (token !== state.token) return;
     console.warn('load failed:', err);
@@ -235,12 +246,28 @@ function render() {
   renderMessages();
 }
 
+// After a tap on a city or the demo, bring the verdict on screen if it is below the fold (mainly phones).
+function revealHero() {
+  const hero = $('hero');
+  if (typeof hero.getBoundingClientRect !== 'function' || typeof window.innerHeight !== 'number') return;
+  if (hero.getBoundingClientRect().top > window.innerHeight - 160) hero.scrollIntoView({ block: 'start' });
+}
+
+// One short screen-reader announcement per loaded plan (the plan itself is not a live region).
+function announce() {
+  const el = $('announce');
+  if (!el || !ready()) return;
+  const { blocks } = computePlan();
+  el.textContent = `Plan loaded for ${state.place.name}, ${dateLabel(state.date)}${state.result.source === 'cached' ? ' (historical sample)' : ''}. ${summaryLine(blocks, 'en')}`;
+}
+
 function renderBanner() {
   const b = $('banner');
   if (state.result.source === 'cached') {
     const when = new Date(state.result.fetchedAt).toUTCString().replace('GMT', 'UTC');
     b.className = 'banner cached';
-    b.textContent = `HISTORICAL SAMPLE, not live and not for current decisions. The live air-quality feed was unavailable or switched off, so this is data saved on ${when}. The dates shown are that sample's own days.`;
+    b.replaceChildren(`HISTORICAL SAMPLE, not live and not for current decisions. This is data saved on ${when} (used for the demo, or when the live feed is unavailable). The dates shown are that sample's own days. `,
+      h('button', { type: 'button', class: 'link', onclick: () => setCached(false), text: 'Back to live data' }));
     b.hidden = false;
   } else b.hidden = true;
 }
@@ -268,7 +295,7 @@ function renderHero(s, blocks) {
     h('div', { class: 'big', 'aria-hidden': 'true', text: KID[s.status].icon }),
     h('div', {},
       h('h2', {}, `${state.place.name}: `, ...both(DAY_VERDICT[audienceKey(blocks, s.status)])),
-      h('p', {}, h('strong', {}, `${dateLabel(state.date)}. `), summaryLine(blocks, 'en')),
+      h('p', {}, h('strong', {}, `${dateLabel(state.date)}${state.result.source === 'cached' ? ' (historical sample, not live)' : ''}. `), summaryLine(blocks, 'en')),
       h('div', { class: 'stats' },
         s.peak && h('span', {}, `Worst scheduled hour ${String(s.peak.hour).padStart(2, '0')}:00: indicative particulate index ${s.peak.naqi} (CPCB band: ${cat.en}); 3-hour PM2.5 estimate ${Math.round(s.peak.pm25)} µg/m³`),
         s.incomplete && h('span', {}, 'Some forecast hours are missing, so affected periods are marked incomplete.')),
@@ -309,7 +336,7 @@ function renderBlocks(blocks) {
       h('div', { class: 'hi', lang: 'hi', text: BLOCK_NAMES[b.id].hi }),
       h('div', { class: 'time' }, 'Starts', input, `ends ${b.end}`),
       h('div', { class: 'dec' }, ...both({ en: decisionFor(b, 'en'), hi: decisionFor(b, 'hi') })),
-      b.peakNaqi != null && h('div', { class: 'small' }, `Peak index in this period: ${b.peakNaqi}`),
+      h('p', { class: 'why' }, h('span', { text: whyLine(b, state.mode, 'en') }), h('span', { class: 'hi', lang: 'hi', text: whyLine(b, state.mode, 'hi') })),
       b.incomplete && h('div', { class: 'small' }, `Missing forecast hour(s): ${b.missingHours.map((x) => String(x).padStart(2, '0') + ':00').join(', ')}`),
       swaps.length ? h('details', {}, h('summary', { text: `${b.status === 'red' ? 'Indoor swaps' : 'Lighter options'} (${swaps.length})` }),
         h('ul', {}, swaps.map((s) => h('li', {}, h('span', { text: s.en }), h('span', { class: 'hi', lang: 'hi', text: ` · ${s.hi}` }))))) : null);

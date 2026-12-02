@@ -212,6 +212,27 @@ await p.click('#cachedBtn'); await ready(p); // Explicit sample mode, no API req
 await p.click('#cachedBtn'); await ready(p); // Return-to-live retry still fails.
 check(attempts === 2 && await p.locator('#banner.cached').isVisible() && (await p.textContent('#noticeEn')).startsWith('*** HISTORICAL SAMPLE'), 'return to live retries but preserves historical warnings during continuing outage');
 
+// ---- 8a. One-tap smog-day demo (saved Delhi sample) + why lines + back to live ----
+for (const [w, h, tag] of [[1280, 900, 'desktop'], [390, 844, 'mobile']]) {
+  p = await newPage({ w, h });
+  await p.goto(base); await ready(p);
+  await p.click('#demoBtn');
+  await p.waitForSelector('#banner.cached', { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelector('#hero h2')?.textContent.startsWith('Delhi'));
+  check(await p.getAttribute('#demoBtn', 'aria-pressed') === 'true', `${tag}: demo button pressed`);
+  check(/30 Nov 2026/.test(await p.textContent('#ttHead')) && (await heroStatus(p)) === 'red', `${tag}: demo shows red Delhi sample for 30 Nov 2026`);
+  const whys = await p.$$eval('#blocks .block .why', (e) => e.map((x) => x.textContent));
+  check(whys.length === 5 && /^Why red: at \d\d:00 /.test(whys[0]) && /red line of 200/.test(whys[0]) && /लाल क्यों/.test(whys[0]), `${tag}: why-red explanation per period (EN+HI)`);
+  check(/Plan loaded for Delhi.*historical sample/.test(await p.textContent('#announce')), `${tag}: screen-reader announcement`);
+  await p.screenshot({ path: `${out}/demo-${tag}.png`, fullPage: false });
+  await p.click('#banner button');
+  await p.waitForFunction(() => document.querySelector('#banner').hidden, null, { timeout: 15000 });
+  check(await p.getAttribute('#demoBtn', 'aria-pressed') === 'false', `${tag}: banner "Back to live data" returns to live`);
+}
+p = await newPage({ noApi: 'abort' });
+await p.goto(`${base}/?demo=1`); await ready(p);
+check(/30 Nov 2026/.test(await p.textContent('#ttHead')), '?demo=1 opens the saved Delhi sample');
+
 // ---- 8b. R3: dismissal-only change, and print safety while loading / after failure ----
 p = await newPage({ mutate: (j) => { for (let i = 0; i < j.hourly.time.length; i++) { const late = +j.hourly.time[i].slice(11, 13) >= 15; j.hourly.pm2_5[i] = late ? 1000 : 10; j.hourly.pm10[i] = late ? 1000 : 12; } } });
 await p.goto(base); await ready(p);
@@ -249,7 +270,7 @@ await p.goto(base); await ready(p);
 check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile plan has no horizontal overflow');
 check(await p.locator('#blocks details').count() > 0 && await p.locator('#blocks details[open]').count() === 0, 'mobile activity swaps start collapsed');
 await p.click('a[href="#messages"]');
-check(await p.evaluate(() => { const r = document.getElementById('messages').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'mobile notice jump brings Messages into the viewport');
+check(await p.evaluate(() => { const r = document.getElementById('messages').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; /* subpixel tolerance */ }), 'mobile notice jump brings Messages into the viewport');
 await checkCopy(p, 'noticeEn', 'mobile English copy matches the full notice');
 await checkCopy(p, 'noticeHi', 'mobile Hindi copy matches the full notice');
 await p.click('#tab-kids');

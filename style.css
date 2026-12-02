@@ -29,6 +29,12 @@ input[type=search],input[type=text],input[type=time]{border:2px solid var(--line
 .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .lbl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px}
 .controls input{width:100%}
+.demo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px}
+.demo button{border:2px solid #b91c1c;background:#fef2f2;color:#7f1d1d;border-radius:999px;padding:8px 14px;min-height:44px;font-weight:700}
+.demo button[aria-pressed=true]{background:#b91c1c;color:#fff}
+.block .why{font-size:.9rem;margin:6px 0;padding:6px 8px;background:rgba(0,0,0,.04);border-radius:8px}
+.block .why span{display:block}
+.banner .link{font-weight:700}
 .banner{border-radius:12px;padding:10px 14px;margin:12px 0;font-weight:600;border:2px solid}
 .banner.cached{background:#fff7ed;border-color:#ea580c;color:#7c2d12}
 .banner.error{background:var(--rbg);border-color:var(--r);color:var(--r)}

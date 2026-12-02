@@ -57,7 +57,7 @@ export function createDOM() {
       throw new Error(`Unsupported test DOM selector: ${selector}`);
     },
   };
-  const ids = ['presets', 'searchForm', 'q', 'results', 'modes', 'school', 'kidLang', 'tab-notice', 'tab-kids', 'pane-notice', 'pane-kids', 'printBtn', 'cachedBtn', 'loading', 'plan', 'banner', 'days', 'fresh', 'hero', 'ttHead', 'strip', 'blocks', 'noticeEn', 'noticeHi', 'kids', 'printNone'];
+  const ids = ['presets', 'searchForm', 'q', 'results', 'modes', 'school', 'kidLang', 'tab-notice', 'tab-kids', 'pane-notice', 'pane-kids', 'printBtn', 'cachedBtn', 'loading', 'plan', 'banner', 'days', 'fresh', 'hero', 'ttHead', 'strip', 'blocks', 'noticeEn', 'noticeHi', 'kids', 'printNone', 'demoBtn', 'announce'];
   for (const id of ids) { const el = new Element(); el.setAttribute('id', id); }
   const button = (attr, value) => {
     const b = new Element('button');
