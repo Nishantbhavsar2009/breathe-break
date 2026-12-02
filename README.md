@@ -2,7 +2,7 @@
 
 **Should kids play outside right now?** Pick your school's city and Breathe Break turns live and forecast air quality into a teacher-friendly recess and PE plan: green, amber or red by hour, indoor-activity swaps, a parent notice in English and Hindi, and a kid-friendly explainer.
 
-- Public demo link: https://breathe-break.vercel.app (no sign-up). This local improvement pass was **not deployed**; current production behavior was not reverified.
+- Public demo link: https://breathe-break.vercel.app (no sign-up). **Judges: tap "See a smog day"** (or open https://breathe-break.vercel.app/?demo=1) to see a saved, clearly labelled Delhi sample from 30 Nov 2026 where the morning periods turn red. It works even if the live feed is down.
 - Built for UniHacks (UNICEF-inspired, problems affecting children), **Clean Air** track.
 
 ![Delhi plan](screenshots/01-delhi-plan.png)
@@ -12,8 +12,10 @@ Children breathe faster than adults and their lungs are still developing. UNICEF
 
 ## What it does
 1. Pick Delhi, Mumbai, Bengaluru, Kolkata, Chennai or Lucknow (one click), or search any place.
+1b. Or tap **See a smog day: Delhi, 30 Nov 2026 (saved sample)** for a one-tap demo of a high-pollution day (historical data, labelled as such; "Back to live data" returns to the live forecast).
 2. See one plan verdict (derived from the scheduled periods) plus an hour-by-hour strip (green / amber / red, with shapes so it is not colour-only). Missing forecast hours show as incomplete, never green.
 3. A school timetable (assembly, recess, lunch, PE, dismissal; start times editable) recolours itself. Amber and red slots show indoor or lighter swaps in English and Hindi. Dismissal has supervised waiting/pickup instructions; the school decides transport.
+3b. Every period card says **why** it is green, amber or red: the 3-hour PM2.5 and PM10 averages at the worst hour, their CPCB sub-indices, which one is higher, and the cut-off it crossed (English and Hindi), so a teacher can check the decision by hand.
 4. Copy a ready parent notice in English and Hindi (WhatsApp / circular / print). Optional school name.
 5. A kids' page (English / Hindi) explains the colour in simple words.
 6. Standard and Cautious modes (Cautious lowers the project's thresholds).
@@ -50,7 +52,7 @@ npm run test:browser -- http://localhost:48217 /private/tmp/breathe-real --real-
 
 If Chromium is missing, install it with `npx playwright install chromium`. Browser screenshots go to a new temporary directory by default, preserving the supplied historical screenshots. The optional real-feed diagnostic reports fallback as **live feed not verified**; it is not a deterministic correctness result. `npm run snapshot` replaces the bundled historical data with a new API fetch; review and authorize that separately rather than treating it as a test.
 
-Current run (2 Dec 2026): all 39 Node tests pass (including six handler subtests); the headless Playwright suite passes against the local app (fixtures, desktop and phone-size, clipboard, print emulation). Not verified: a physical phone, assistive technology, fluent Hindi review, any teacher use. DOM substitutes test handlers, not browser behavior.
+Current run (2 Dec 2026, after the demo/why-line pass): all 40 Node tests pass (including six handler subtests); the headless Playwright suite passes against the local app (fixtures, desktop and phone-size, clipboard, print emulation, one-tap demo and why-lines). Not verified: a physical phone, assistive technology, fluent Hindi review, any teacher use. DOM substitutes test handlers, not browser behavior.
 
 ## Evaluation plan (targets, not results)
 No teacher test has been run yet. Targets: a correct plan and notice in under two minutes; no contradictory decisions; correct reading of incomplete or historical states; Hindi text checked by a fluent reader.
@@ -68,7 +70,9 @@ No accounts, no cookies, no analytics, no child data. The optional school name i
 - Health Effects Institute / UNICEF, *State of Global Air 2024*: https://www.stateofglobalair.org/
 
 ## AI use
-Built with Claude Code and Codex. AI assisted implementation, tests and draft English/Hindi copy; no AI is called at runtime. This pass's automated checks and remaining human review are documented in CODEX_CHANGES.md.
+Built with Claude Code and Codex. AI assisted implementation, tests and draft English/Hindi copy; no AI is called at runtime.
+
+**Why there is no AI model in the app:** deciding whether children go outside is a safety call, so every colour follows published CPCB breakpoints and this project's stated cut-offs, and each period shows its own arithmetic ("Why red: ..."). A language model could phrase things nicely but could also invent health advice, and an in-browser model would add a large download for teachers on school Wi-Fi or phone data. The forecast itself comes from the CAMS atmospheric model (physics and data assimilation), not machine learning. We chose auditable rules over AI on purpose. This pass's automated checks and remaining human review are documented in CODEX_CHANGES.md.
 
 ## Built during the hackathon
 Everything in this repository was written during the UniHacks submission period; there is no earlier code.
