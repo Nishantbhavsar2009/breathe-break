@@ -2,7 +2,8 @@ import { PRESETS } from './presets.js';
 import { loadPlace, searchPlaces } from './data.js';
 import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, DEFAULT_SCHEDULE } from './plan.js';
 import { naqiCategory } from './naqi.js';
-import { BLOCK_NAMES, DECISIONS, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_DEC, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine } from './content.js';
+import { localNow, isStale, relativeDay, tickSignature } from './clock.js';
+import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_DEC, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, summaryLine, decisionFor } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -40,20 +41,17 @@ function dateLabel(iso) {
   return `${WD[wd]} ${d} ${MO[m - 1]} ${y}`;
 }
 
-const addDay = (iso) => new Date(Date.parse(iso + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+const both = (obj) => [h('span', { text: obj.en }), h('span', { class: 'hi', lang: 'hi', text: ` · ${obj.hi}` })];
+const ICON = { green: '●', amber: '▲', red: '■', unknown: '?' }; // shape + colour, not colour alone
 const ready = () => Boolean(state.result && state.date);
 
-// Absolute dates always; "Today"/"Tomorrow" only for live data, judged against the place's own local date.
+// Absolute dates always; Today/Tomorrow only for live data, from the running local clock of the place.
 function dayLabel(d) {
   const abs = dateLabel(d);
   if (state.result.source === 'cached') return `${abs} (historical sample)`;
-  const local = state.result.current?.time?.slice(0, 10);
-  if (local && d === local) return `Today, ${abs}`;
-  if (local && d === addDay(local)) return `Tomorrow, ${abs}`;
-  return abs;
+  const rel = relativeDay(state.result, d, Date.now());
+  return rel === 'Past' ? `${abs} (past)` : rel ? `${rel}, ${abs}` : abs;
 }
-const both = (obj) => [h('span', { text: obj.en }), h('span', { class: 'hi', lang: 'hi', text: ` · ${obj.hi}` })];
-const ICON = { green: '●', amber: '▲', red: '■', unknown: '?' }; // shape + colour, not colour alone
 
 function init() {
   const presets = $('presets');
@@ -108,10 +106,17 @@ function init() {
     $('cachedBtn').textContent = state.forceCached ? 'Return to live data' : 'Simulate API outage (use cached snapshot)';
     if (state.place) select(state.place);
   });
-  setInterval(() => { if (ready()) renderFresh(); }, 60000);
+  setInterval(tick, 30000);
   if (state.forceCached) $('cachedBtn').textContent = 'Return to live data';
   select(PRESETS[0]);
 }
+
+// Redraw only when something time-dependent changed (hour, date, stale), so editing is not disturbed.
+function tick() {
+  if (!ready() || tickSignature(state.result, Date.now()) === state.sig) return;
+  render();
+}
+window.__breatheTick = tick;
 
 function setControls(on) {
   for (const b of $('modes').children) b.disabled = !on;
@@ -164,6 +169,7 @@ async function select(place) {
     setControls(true);
   } catch (err) {
     if (token !== state.token) return;
+    console.warn('load failed:', err);
     $('loading').hidden = true;
     const b = $('banner');
     b.className = 'banner error';
@@ -172,6 +178,10 @@ async function select(place) {
       : 'Could not load live air data for that place, and no cached copy exists for it. Please try a preset city or try again.';
     b.hidden = false;
   }
+}
+
+function updateDayLabels() {
+  [...$('days').children].forEach((b, i) => { b.textContent = dayLabel(state.dates[i]); });
 }
 
 function renderDays() {
@@ -185,12 +195,9 @@ function renderDays() {
     })));
 }
 
-const STALE_MS = 30 * 60 * 1000;
-const isStale = () => state.result.source === 'live' && Date.now() - state.result.fetchedAtMs > STALE_MS;
-
 function nowHour() {
-  const c = state.result?.current?.time;
-  return c && !isStale() ? { date: c.slice(0, 10), hour: Number(c.slice(11, 13)) } : null;
+  const n = localNow(state.result, Date.now());
+  return n ? { date: n.date, hour: n.hour } : null;
 }
 
 function computePlan() {
@@ -201,6 +208,8 @@ function computePlan() {
 
 function render() {
   if (!ready()) return;
+  state.sig = tickSignature(state.result, Date.now());
+  updateDayLabels();
   const { day, blocks, summary } = computePlan();
   renderBanner();
   renderFresh();
@@ -227,7 +236,7 @@ function renderFresh() {
   const box = $('fresh');
   const note = r.source === 'cached'
     ? `Historical sample saved ${new Date(r.fetchedAt).toUTCString().replace('GMT', 'UTC')}. Times are local to ${r.timezone}.`
-    : `Live forecast fetched ${new Date(r.fetchedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (your device time). Hours are local to ${r.timezone}.${isStale() ? ' This is more than 30 minutes old: refresh before relying on it.' : ''}`;
+    : `Live forecast fetched ${new Date(r.fetchedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (your device time). Hours are local to ${r.timezone}.${isStale(r, Date.now()) ? ' This is more than 30 minutes old: refresh before relying on it.' : ''}`;
   box.replaceChildren(note + ' ', h('button', { type: 'button', class: 'link', id: 'refreshBtn', onclick: () => select(state.place), text: 'Refresh' }));
 }
 
@@ -280,7 +289,7 @@ function renderBlocks(blocks) {
       h('h3', {}, h('span', {}, BLOCK_NAMES[b.id].en), h('span', { class: 'badge', text: `${ICON[b.status]} ${STATUS_LABEL[b.status].en}` })),
       h('div', { class: 'hi', lang: 'hi', text: BLOCK_NAMES[b.id].hi }),
       h('div', { class: 'time' }, 'Starts', input, `ends ${b.end}`),
-      h('div', { class: 'dec' }, ...both(DECISIONS[b.status])),
+      h('div', { class: 'dec' }, ...both({ en: decisionFor(b, 'en'), hi: decisionFor(b, 'hi') })),
       b.peakNaqi != null && h('div', { class: 'small' }, `Peak index in this period: ${b.peakNaqi}`),
       b.incomplete && h('div', { class: 'small' }, `Missing forecast hour(s): ${b.missingHours.map((x) => String(x).padStart(2, '0') + ':00').join(', ')}`),
       swaps.length ? h('details', {}, h('summary', { text: `${b.status === 'red' ? 'Indoor swaps' : 'Lighter options'} (${swaps.length})` }),
@@ -301,11 +310,16 @@ function renderMessages() {
     school: $('school').value, dateLabel: dateLabel(state.date), status,
     aqi: s?.peak?.naqi ?? null, categoryEn: cat?.en, categoryHi: cat?.hi, pm25: s?.peak?.pm25 ?? null,
     blocks, cached: state.result.source === 'cached',
+    fresh: state.result.source === 'live'
+      ? { fetchedLabel: new Date(state.result.fetchedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), timezone: state.result.timezone, stale: isStale(state.result, Date.now()) }
+      : null,
   };
   $('noticeEn').textContent = parentNotice(ctx, 'en');
   $('noticeHi').textContent = parentNotice(ctx, 'hi');
   state.status = status;
   state.kidBlocks = blocks;
+  state.kidDate = dateLabel(state.date);
+  state.kidStale = isStale(state.result, Date.now());
   renderKids();
 }
 
@@ -316,7 +330,8 @@ function renderKids() {
   const cached = state.result?.source === 'cached';
   $('kids').replaceChildren(
     h('div', { class: `kidhero ${st}`, lang: L }, h('div', { class: 'big', 'aria-hidden': 'true', text: k.icon }), h('h3', { text: k.title[L] }), h('p', { text: k.text[L] }),
-      cached && h('p', { class: 'small', text: KID_SAMPLE[L] }),
+      h('p', { class: 'small', text: `${state.kidDate}${cached ? ' · ' + KID_SAMPLE[L] : ''}` }),
+      state.kidStale && h('p', { class: 'small', text: L === 'hi' ? 'यह पूर्वानुमान पुराना हो सकता है; टीचर रिफ़्रेश करें।' : 'This forecast may be out of date; teacher to refresh.' }),
       h('ul', { class: 'kidlist' }, (state.kidBlocks ?? []).map((b) => h('li', { text: `${BLOCK_NAMES[b.id][L]} (${b.start}): ${KID_DEC[b.status][L]}` })))),
     h('div', { class: 'facts', lang: L }, KID_FACTS.map((f) => h('div', { class: 'fact' }, h('h4', { text: f.q[L] }), h('p', { text: f.a[L] })))));
 }

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHours, statusFor, evaluateBlock, evaluateSchedule, greenWindows, planSummary, validateHourly, worst, DEFAULT_SCHEDULE, hoursForDate } from '../js/plan.js';
-import { parentNotice, summaryLine, BLOCK_NAMES, DECISIONS } from '../js/content.js';
+import { parentNotice, summaryLine, decisionFor, BLOCK_NAMES, DECISIONS, KID, KID_SAMPLE, KID_FACTS } from '../js/content.js';
+import { localNow, isStale, relativeDay, tickSignature, STALE_MS } from '../js/clock.js';
 
 const mk = (pm25Fn, pm10Fn = (h) => pm25Fn(h) * 1.2) => {
   const time = [], pm2_5 = [], pm10 = [], us_aqi = [];
@@ -110,7 +111,7 @@ test('MUST FIX 1: mixed plan -> notice, summary line and statuses agree (EN + HI
   const ctx = { school: '', dateLabel: 'Mon 30 Nov 2026', status: sum.status, aqi: 100, categoryEn: 'Satisfactory', categoryHi: 'संतोषजनक', pm25: 70, blocks, cached: false };
   for (const lang of ['en', 'hi']) {
     const n = parentNotice(ctx, lang);
-    for (const b of blocks) assert.ok(n.includes(`${BLOCK_NAMES[b.id][lang]} (${b.start}–${b.end}): ${DECISIONS[b.status][lang]}`), `${lang} ${b.id}`);
+    for (const b of blocks) assert.ok(n.includes(`${BLOCK_NAMES[b.id][lang]} (${b.start}–${b.end}): ${decisionFor(b, lang)}`), `${lang} ${b.id}`);
     assert.ok(n.includes(summaryLine(blocks, lang)));
   }
   // The old contradiction: "PE will be held indoors" while PE is amber.
@@ -169,8 +170,103 @@ test('MUST FIX 6: notices name the selected date; cached notice is marked histor
   const ctx = { school: '', dateLabel: 'Tue 1 Dec 2026', status: 'green', aqi: 20, categoryEn: 'Good', categoryHi: 'अच्छी', pm25: 10, blocks, cached: false };
   const en = parentNotice(ctx, 'en'); const hi = parentNotice(ctx, 'hi');
   assert.match(en, /Plan for Tue 1 Dec 2026:/); assert.match(hi, /Tue 1 Dec 2026 की योजना:/);
-  assert.ok(!/Today's plan|आज की योजना/.test(en + hi));
+  assert.ok(!/Today's plan|आज/.test(en + hi));
   const c = parentNotice({ ...ctx, cached: true }, 'en');
   assert.ok(c.startsWith('*** HISTORICAL SAMPLE: NOT FOR CURRENT DECISIONS ***'));
   assert.match(parentNotice({ ...ctx, cached: true }, 'hi'), /ऐतिहासिक नमूना/);
+});
+
+// ---- Round 2 regressions ----
+test('R2 MUST FIX 1: no notice or kids copy calls the selected date "today" (all statuses, EN + HI, cached and live)', () => {
+  const states = { green: 10, amber: 70, red: 200, unknown: null };
+  for (const [st, v] of Object.entries(states)) {
+    const hours = buildHours(mk(() => v, () => (v === null ? null : v * 1.1)));
+    const blocks = evaluateSchedule(hours, DEFAULT_SCHEDULE, 'standard');
+    const sum = planSummary(blocks);
+    assert.equal(sum.status, st === 'unknown' ? 'unknown' : sum.status);
+    for (const cached of [false, true]) {
+      const ctx = { school: '', dateLabel: 'Wed 2 Dec 2026', status: sum.status, aqi: 100, categoryEn: 'Moderate', categoryHi: 'मध्यम', pm25: v ?? 0, blocks, cached, fresh: cached ? null : { fetchedLabel: '10:00 AM', timezone: 'Asia/Kolkata', stale: false } };
+      for (const lang of ['en', 'hi']) {
+        const text = parentNotice(ctx, lang);
+        assert.ok(!/\btoday\b|आज/i.test(text), `${lang}/${st}/${cached}: ${text}`);
+      }
+    }
+    for (const lang of ['en', 'hi']) {
+      const kid = KID[sum.status];
+      assert.ok(!/\btoday\b|आज/i.test(kid.title[lang] + kid.text[lang] + KID_SAMPLE[lang]), `kid ${lang}/${st}`);
+    }
+  }
+  for (const f of KID_FACTS) assert.ok(!/\btoday\b|आज/i.test(f.q.en + f.a.en + f.q.hi + f.a.hi));
+});
+
+test('R2 MUST FIX 2: running clock, staleness and notice export warning', () => {
+  const res = { source: 'live', fetchedAtMs: 1_000_000, current: { time: '2026-12-01T10:10' } };
+  assert.deepEqual(localNow(res, 1_000_000), { date: '2026-12-01', hour: 10, minute: 10 });
+  assert.equal(localNow(res, 1_000_000 + 45 * 60000).hour, 10); // 10:55
+  assert.equal(localNow(res, 1_000_000 + 50 * 60000).hour, 11); // 11:00 crossing
+  assert.equal(localNow(res, 1_000_000 + 14 * 3600000).date, '2026-12-02'); // midnight crossing
+  assert.equal(isStale(res, 1_000_000 + STALE_MS), false);
+  assert.equal(isStale(res, 1_000_000 + STALE_MS + 1), true);
+  assert.equal(isStale({ ...res, source: 'cached' }, 1e12), false);
+  assert.equal(relativeDay(res, '2026-12-01', 1_000_000), 'Today');
+  assert.equal(relativeDay(res, '2026-12-02', 1_000_000), 'Tomorrow');
+  assert.equal(relativeDay(res, '2026-12-02', 1_000_000 + 14 * 3600000), 'Today');
+  assert.equal(relativeDay(res, '2026-12-01', 1_000_000 + 14 * 3600000), 'Past');
+  assert.equal(relativeDay({ ...res, source: 'cached' }, '2026-12-01', 1_000_000), null);
+  assert.equal(localNow({ source: 'live', fetchedAtMs: 1, current: {} }, 5), null);
+  assert.notEqual(tickSignature(res, 1_000_000), tickSignature(res, 1_000_000 + 50 * 60000)); // hour change
+  assert.notEqual(tickSignature(res, 1_000_000), tickSignature(res, 1_000_000 + STALE_MS + 1)); // stale change
+  assert.equal(tickSignature(res, 1_000_000), tickSignature(res, 1_000_000 + 60000)); // nothing changed
+  const hours = buildHours(mk(() => 10));
+  const blocks = evaluateSchedule(hours, DEFAULT_SCHEDULE, 'standard');
+  const base = { school: '', dateLabel: 'Tue 1 Dec 2026', status: 'green', aqi: 20, categoryEn: 'Good', categoryHi: 'अच्छी', pm25: 10, blocks, cached: false };
+  const fresh = parentNotice({ ...base, fresh: { fetchedLabel: '10:10 AM', timezone: 'Asia/Kolkata', stale: false } }, 'en');
+  assert.match(fresh, /Forecast source: live, fetched 10:10 AM .* Asia\/Kolkata/);
+  assert.ok(!/OUT OF DATE/.test(fresh));
+  for (const lang of ['en', 'hi']) {
+    const stale = parentNotice({ ...base, fresh: { fetchedLabel: '10:10 AM', timezone: 'Asia/Kolkata', stale: true } }, lang);
+    assert.match(stale, lang === 'en' ? /^\*\*\* FORECAST MAY BE OUT OF DATE/ : /^\*\*\* पूर्वानुमान पुराना/);
+    assert.match(stale, /10:10 AM/);
+  }
+});
+
+test('R2 MUST FIX 3: invalid concentrations never produce a supported green', () => {
+  // negative PM2.5 with a clean PM10
+  let d = mk(() => 10); d.pm2_5[10] = -100;
+  let hours = buildHours(d, 1);
+  assert.equal(hours.find((x) => x.hour === 10).naqi, null);
+  assert.equal(evaluateBlock(hours, { id: 'recess', start: '10:30', minutes: 20, kind: 'recess' }, 'standard').status, 'unknown');
+  // negative PM10 with a clean PM2.5
+  d = mk(() => 10); d.pm10[10] = -5;
+  hours = buildHours(d, 1);
+  assert.equal(hours.find((x) => x.hour === 10).naqi, null);
+  // a negative outlier inside an otherwise high 3-hour window must not drag the mean down
+  d = mk(() => 200, () => 220); d.pm2_5[11] = -400;
+  hours = buildHours(d, 3);
+  const h12 = hours.find((x) => x.hour === 12);
+  assert.equal(h12.pm25, 200); // mean of the two valid values only
+  assert.equal(statusFor(h12.naqi), 'red');
+  // current hour negative -> unknown even if window neighbours are fine
+  assert.equal(hours.find((x) => x.hour === 11).naqi, null);
+  // non-numeric strings and NaN are treated as missing
+  d = mk(() => 10); d.pm2_5[9] = 'abc'; d.pm10[8] = NaN;
+  hours = buildHours(d, 1);
+  assert.equal(hours.find((x) => x.hour === 9).naqi, null);
+  assert.equal(hours.find((x) => x.hour === 8).naqi, null);
+  // preserved: null / omitted cases still unknown
+  d = mk(() => 10); d.pm2_5[13] = null;
+  assert.equal(buildHours(d, 1).find((x) => x.hour === 13).naqi, null);
+});
+
+test('R2 SHOULD FIX: timestamp validation and dismissal wording', () => {
+  const ok = { time: ['2026-12-01T00:00', '2026-12-01T01:00'], pm2_5: [1, 1], pm10: [1, 1] };
+  assert.doesNotThrow(() => validateHourly(ok));
+  for (const bad of [['2026-12-01T00:30', '2026-12-01T01:30'], ['2026-13-01T00:00', '2026-13-01T01:00'], ['2026-02-30T00:00', '2026-02-30T01:00'], ['2026-12-01T01:00', '2026-12-01T00:00'], ['2026-12-01T00:00', '2026-12-01T00:00'], ['2026-12-01T24:00', '2026-12-02T01:00']]) {
+    assert.throws(() => validateHourly({ time: bad, pm2_5: [1, 1], pm10: [1, 1] }), bad.join());
+  }
+  const dis = { id: 'dismissal', kind: 'dismissal', start: '15:30', end: '15:50' };
+  for (const st of ['green', 'amber', 'red', 'unknown']) for (const l of ['en', 'hi']) assert.ok(decisionFor({ ...dis, status: st }, l));
+  assert.match(decisionFor({ ...dis, status: 'red' }, 'en'), /school decides transport/);
+  assert.match(decisionFor({ ...dis, status: 'amber' }, 'en'), /Supervised pickup/);
+  assert.equal(decisionFor({ id: 'pe', kind: 'pe', status: 'red' }, 'en'), DECISIONS.red.en);
 });

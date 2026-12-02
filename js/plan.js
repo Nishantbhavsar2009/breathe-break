@@ -23,14 +23,21 @@ export const worst = (list) =>
 
 const TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const epochHour = (t) => Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13)) / 3600000;
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+// A usable concentration is a finite, non-negative number; anything else counts as missing.
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+function validCalendar(t) {
+  const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13)));
+  return d.toISOString().slice(0, 13) === t.slice(0, 13) && +t.slice(11, 13) < 24;
+}
 
 // Rejects malformed payloads (they then reach the caller's error/fallback path).
 export function validateHourly(h) {
   if (!h || !Array.isArray(h.time) || h.time.length === 0) throw new Error('empty forecast');
   if (!Array.isArray(h.pm2_5) || !Array.isArray(h.pm10)) throw new Error('missing particulate series');
   if (h.pm2_5.length !== h.time.length || h.pm10.length !== h.time.length) throw new Error('misaligned series');
-  if (!h.time.every((t) => typeof t === 'string' && TS.test(t))) throw new Error('bad timestamps');
+  if (!h.time.every((t) => typeof t === 'string' && TS.test(t) && t.endsWith(':00') && validCalendar(t))) throw new Error('bad timestamps');
+  for (let i = 1; i < h.time.length; i++) if (epochHour(h.time[i]) <= epochHour(h.time[i - 1])) throw new Error('timestamps not strictly increasing');
   return h;
 }
 

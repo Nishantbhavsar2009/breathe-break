@@ -38,10 +38,10 @@ Children breathe faster than adults and their lungs are still developing. UNICEF
 
 ## Run locally
 ```
-npm test          # 19 unit tests (node:test, Node 20+)
+npm test          # 23 unit tests (node:test, Node 20+)
 npm run serve     # python3 -m http.server 48217, then open http://localhost:48217
 npm run snapshot  # refresh data/snapshots.json from the live API
-npm i -D playwright && node scripts/smoke.mjs http://localhost:48217   # headless smoke test + screenshots
+npm i -D playwright && node scripts/smoke.mjs http://localhost:48217   # headless regression suite (fixtures + real-feed check) + screenshots
 ```
 
 ## Evaluation plan (targets, not results)
