@@ -1,13 +1,17 @@
 # Breathe Break
 
+![Historical Delhi sample (30 Nov 2026): moving PE from 08:30 to 14:00 turns the period from red (index 361) to amber (index 137) and updates its why-line](docs/hero.gif)
+
+*8-second clip of the live site using the labelled 30 Nov 2026 Delhi historical sample, not current air quality.*
+
 **Should kids play outside right now?** A teacher needs to decide which outdoor periods to change and explain that plan to parents. Breathe Break turns a regional particulate forecast into a suggested timetable and English/Hindi notices. Each period shows the inputs and rule behind its colour. Teachers review the plan; it is not an official AQI or school-health policy.
 
-- Existing public demo: https://breathe-break.vercel.app (no sign-up). This round-4 release is deployed there (verified with the 93-check browser suite on 2 Dec 2026).
+- Existing public demo: https://breathe-break.vercel.app (no sign-up). The current release is deployed there; on 3 Dec 2026 the browser suite (94 fixture checks plus a real-feed diagnostic) passed against that URL.
 - **First 25 seconds:** load the labelled Delhi historical sample, set PE to **08:30: red, index 361**, then move it to **14:00: amber, index 137** and show the matching notice update. These are 30 Nov 2026 sample outcomes under Standard mode, not current air quality or a claim that the air is safe.
 - **See a smog day** (or local `/?demo=1`) resets Delhi, Standard mode, default times, the first historical day and the parent-notice tab; it retains the school name and kids' language. The website and saved sample must still load; no live air-quality feed is needed. Full offline operation is not implemented.
 - Built for UniHacks (UNICEF-inspired, problems affecting children), **Clean Air** track.
 
-[Historical Delhi screenshot](screenshots/01-delhi-plan.png) — a supplied earlier image, not verification of this local release. See the [asset list and verification limits](SUBMISSION_PACKAGE.md#screenshots).
+[Historical Delhi screenshot](screenshots/01-delhi-plan.png) — an earlier image kept for reference; the clip above is current.
 
 ## The problem
 Children breathe faster than adults and their lungs are still developing. UNICEF's *Clear the Air for Children* (2016) estimated about 300 million children live where outdoor air is at least six times above international guidelines. The State of Global Air 2024 report (with UNICEF) linked air pollution to about 709,000 deaths of children under five in 2021. A teacher with a raw forecast still needs to translate it into period-by-period decisions and explain those decisions to parents. We have not yet validated this workflow with teachers.
@@ -53,12 +57,12 @@ npm run test:browser -- http://localhost:48217 /private/tmp/breathe-real --real-
 
 If Chromium is missing, install it with `npx playwright install chromium`. Browser screenshots go to a new temporary directory by default, preserving the supplied historical screenshots. The optional real-feed diagnostic reports fallback as **live feed not verified**; it is not a deterministic correctness result. `npm run snapshot` replaces the bundled historical data with a new API fetch; review and authorize that separately rather than treating it as a test.
 
-**Verification scope:** [CODEX_CHANGES.md](CODEX_CHANGES.md) records the current independent local commands, results and any environment blocks; [docs/VERIFICATION.json](docs/VERIFICATION.json) identifies tested files by hash. This static project has no build script; static-artifact validation is recorded separately from runtime tests. The round-4 review independently ran the earlier 40-test Node suite but could not run its browser checks. An earlier builder report dated 2 Dec 2026 claimed 72 fixture browser checks passed locally and at the public URL; that is historical, builder-reported evidence, not current independent browser verification or production parity. A physical phone, assistive technology, fluent Hindi review and teacher use remain unverified. DOM substitutes test handlers, not browser behavior.
+**Verification scope:** [CODEX_CHANGES.md](CODEX_CHANGES.md) records the current independent local commands, results and any environment blocks; [docs/VERIFICATION.json](docs/VERIFICATION.json) identifies tested files by hash. This static project has no build script; static-artifact validation is recorded separately from runtime tests. The round-4 review independently ran the earlier 40-test Node suite but could not run its browser checks. An earlier builder report dated 2 Dec 2026 claimed 72 fixture browser checks passed locally and at the public URL; that is historical, builder-reported evidence, not current independent browser verification or production parity. Builder-run on 3 Dec 2026: 44 Node tests and 94 fixture browser checks passed locally, and the same suite plus the real-feed diagnostic passed against the public URL after deployment. Automated axe-core (WCAG 2.x A/AA) found no violations in six desktop/phone-width states, and Lighthouse scored 99 performance / 100 accessibility (desktop) after a layout-shift fix; automated scores are not assistive-technology testing. A physical phone, assistive technology, fluent Hindi review and teacher use remain unverified. DOM substitutes test handlers, not browser behavior.
 
 ## Evaluation plan (targets, not results)
 No teacher evaluation yet; our target is a correct plan and reviewed notice within two minutes. Other targets: no contradictory decisions; correct reading of incomplete or historical states; Hindi text checked by a fluent reader.
 
-The [local submission package](SUBMISSION_PACKAGE.md) includes the owner protocol, an empty results worksheet, and a repeatable historical demo sequence. Do not present these targets or automated checks as observed community impact.
+The owner's private submission package (kept outside this repository) includes the teacher protocol, an empty results worksheet, and a repeatable historical demo sequence. Do not present these targets or automated checks as observed community impact.
 
 ## Privacy and safety
 No accounts, no cookies, no analytics, no child data. The optional school name is kept only in the page. Strict CSP; all dynamic text is inserted with `textContent`.
