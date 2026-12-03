@@ -17,6 +17,7 @@ const state = {
   kidLang: 'en',
   forceCached: ['cached', 'demo'].some((k) => new URLSearchParams(location.search).get(k) === '1'),
   token: 0,
+  searchToken: 0, // only the most recent search may write to the results list
 };
 
 // Safe DOM builder: text always goes through textContent, never innerHTML.
@@ -164,14 +165,17 @@ function showTab(t) {
 
 async function onSearch(e) {
   e.preventDefault();
+  const token = ++state.searchToken;
   const list = $('results');
   list.replaceChildren(h('li', { class: 'muted', text: 'Searching…' }));
   try {
     const res = await searchPlaces($('q').value);
+    if (token !== state.searchToken) return; // a newer search won
     list.replaceChildren(...(res.length
       ? res.map((r) => h('li', {}, h('button', { type: 'button', onclick: () => { list.replaceChildren(); select(r, { reveal: true }); }, text: `${r.name}, ${r.state}` })))
       : [h('li', { class: 'muted', text: 'No places found.' })]));
   } catch {
+    if (token !== state.searchToken) return; // an older failure must not hide newer results
     list.replaceChildren(h('li', { class: 'muted', text: 'Search is unavailable offline. Pick a preset city.' }));
   }
 }

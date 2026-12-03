@@ -1,5 +1,7 @@
 # Plan: Round-4 reliability and judge handoff
 
+> **Historical plan (2 Dec 2026).** The app-local submission package it mentions was later removed; the owner's package is private and outside this repository.
+
 Approved scope: the owner's current request pre-approves this plan and local implementation. No additional sign-off is needed. No commits, pushes, deployments, registration or submission.
 
 ## Problem and goal

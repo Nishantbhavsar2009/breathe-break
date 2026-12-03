@@ -1,10 +1,12 @@
 # CODEX changes — round 4, 2 December 2026
 
+> **Historical record.** This describes the 2 December round-4 local snapshot, before it was committed and deployed. It is not the current verification. For the current release, use the Git commit history, `npm test` and `scripts/smoke.mjs` (see the README's *Verification scope*). The file hashes in [docs/VERIFICATION.json](docs/VERIFICATION.json) belong to that snapshot and no longer match several current files.
+
 ## Outcome and release identity
 
 Closed both round-4 MUST FIX items in the writable application artifact and implemented the feasible demo/documentation improvements. This is an **undeployed, uncommitted local release**, based on `56922661c421acebab197eb23d1107e8c8957d6b` plus the working-tree changes identified in [docs/VERIFICATION.json](docs/VERIFICATION.json). Current production parity and live behavior are unverified. No commits, pushes, deployment, registration, terms acceptance, Devpost draft or submission occurred.
 
-[SUBMISSION_PACKAGE.md](SUBMISSION_PACKAGE.md) beside this file is the authoritative handoff for this pass. It explicitly supersedes the conflicting parent-folder package. Parent docs are outside the writable workspace and remain unchanged. The old CODEX_CHANGES record was overwritten as requested; earlier results are historical and are not this release's verification.
+At the time, an app-local `SUBMISSION_PACKAGE.md` served as the handoff for this pass. It was later removed from this public repository; the owner's submission package is kept privately, outside the repository. Parent docs are outside the writable workspace and remain unchanged. The old CODEX_CHANGES record was overwritten as requested; earlier results are historical and are not this release's verification.
 
 ## Changes made and why
 
@@ -58,7 +60,7 @@ The manifest excludes itself to avoid a circular hash. Its content identity cove
 | 4. Verify one coherent judge artifact | **Local portion completed; browser/production portion blocked or outside scope.** Consistent authoritative package, hashes, Node tests and static checks completed. Local server/Chromium denied by sandbox. Actual submitted-URL parity/real feed, native clipboard/print, physical phone and assistive technology remain unverified. No production changes authorized. |
 | 5. Record a two-minute evidence story | **Write-up/setup/script completed; recording skipped.** Requires owner/video/voiceover and reviewed current screenshots. No video or user-study footage was produced. Supplied screenshots preserved and explicitly historical. |
 
-The parent `SUBMISSION_PACKAGE.md`, `README.md`, `SPEC.md`, `NOTES.md` and root `STATUS.md` are read-only here. This app-local package supersedes conflicting parent claims for this pass; reconciling/removing older parent copies remains an owner/orchestrator task. Frozen/sample data was deliberately preserved. Paid actions, outreach/messages and all public Git/deployment/Devpost actions were not performed.
+The parent `SUBMISSION_PACKAGE.md`, `README.md`, `SPEC.md`, `NOTES.md` and root `STATUS.md` are read-only here. At the time, the app-local package superseded conflicting parent claims; it has since been removed from the repository and the parent package is the private handoff. Frozen/sample data was deliberately preserved. Paid actions, outreach/messages and all public Git/deployment/Devpost actions were not performed.
 
 ## Checkpoint and next step
 

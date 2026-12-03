@@ -1,4 +1,5 @@
 {
+  "status": "HISTORICAL: hashes describe the 2 Dec 2026 round-4 local snapshot only. Later commits changed README.md, scripts/smoke.mjs, style.css, js/app.js and tests, and SUBMISSION_PACKAGE.md was removed from the repository. Do not use this file to identify the current release; use the Git commit instead.",
   "release": "round4-local-2026-12-02",
   "baseCommit": "56922661c421acebab197eb23d1107e8c8957d6b",
   "generatedAt": "2026-12-02T17:33:08.404548+00:00",

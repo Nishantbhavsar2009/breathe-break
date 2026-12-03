@@ -211,4 +211,45 @@ test('actual app handlers preserve export freshness and location context (DOM su
     assert.match(dom.get('ttHead').textContent, /Mon 30 Nov 2026/);
     assert.equal(dom.get('demoBtn').getAttribute('aria-pressed'), 'true');
   });
+
+  // R5: geocoding responses can arrive out of order; only the latest query may render.
+  const geo = (name, admin1) => ({ ok: true, json: async () => ({ results: [{ name, admin1, country: 'India', latitude: 1, longitude: 2 }] }) });
+  const deferredFetch = () => {
+    const pending = new Map();
+    globalThis.fetch = (url) => new Promise((resolve, reject) => {
+      pending.set(new URL(String(url)).searchParams.get('name'), { resolve, reject });
+    });
+    return pending;
+  };
+  const search = (query) => { dom.get('q').value = query; return dom.get('searchForm').dispatch('submit'); };
+  const results = () => dom.get('results').textContent;
+
+  await t.test('R5: a late older search response cannot replace results for a newer query', async () => {
+    const pending = deferredFetch();
+    const older = search('Delhi');
+    const newer = search('Mumbai');
+    await settle();
+    pending.get('Mumbai').resolve(geo('Mumbai', 'Maharashtra'));
+    await newer;
+    assert.equal(results(), 'Mumbai, Maharashtra, India');
+    pending.get('Delhi').resolve(geo('Delhi', 'Delhi'));
+    await older;
+    await settle();
+    assert.equal(dom.get('q').value, 'Mumbai');
+    assert.equal(results(), 'Mumbai, Maharashtra, India');
+  });
+
+  await t.test('R5: a late older search failure cannot replace results for a newer query', async () => {
+    const pending = deferredFetch();
+    const older = search('Delhi');
+    const newer = search('Mumbai');
+    await settle();
+    pending.get('Mumbai').resolve(geo('Mumbai', 'Maharashtra'));
+    await newer;
+    pending.get('Delhi').reject(new Error('network down'));
+    await older;
+    await settle();
+    assert.equal(results(), 'Mumbai, Maharashtra, India');
+    assert.doesNotMatch(results(), /unavailable/);
+  });
 });
