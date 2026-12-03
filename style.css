@@ -38,7 +38,8 @@ input[type=search],input[type=text],input[type=time]{border:2px solid var(--line
 .banner{border-radius:12px;padding:10px 14px;margin:12px 0;font-weight:600;border:2px solid}
 .banner.cached{background:#fff7ed;border-color:#ea580c;color:#7c2d12}
 .banner.error{background:var(--rbg);border-color:var(--r);color:var(--r)}
-.loading{padding:30px;text-align:center;color:var(--muted)}
+/* Reserve roughly the plan's height while loading so the method panel does not jump when the plan appears (CLS). */
+.loading{padding:30px;text-align:center;color:var(--muted);min-height:100vh}
 .hero{border-radius:16px;padding:18px;border:3px solid;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;transition:background .4s,border-color .4s}
 .hero .big{font-size:3rem;line-height:1}
 .hero h2{margin:0;font-size:1.6rem}
@@ -90,6 +91,7 @@ a{color:var(--brand)}
   body{background:#fff}.top,.panel,#hero,h2,#strip,.legend,#blocks,.tabs,.note button,.method,.foot,#pane-kids,.skip,#banner,.search,.muted.small{display:none!important}
   #plan:not([hidden]),#plan:not([hidden]) #pane-notice{display:block!important}#plan[hidden]{display:none!important}.note{border:0}
   #printNone:not([hidden]){display:block!important}
+  .loading{min-height:0}
 }
 .kidlist{list-style:none;padding:0;margin:.6rem auto 0;max-width:36ch;text-align:left;font-size:1.05rem}
 details summary{cursor:pointer;font-size:.9rem;padding:4px 0}

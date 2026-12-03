@@ -80,6 +80,8 @@ let p = await newPage();
 await p.goto(base);
 await ready(p);
 check((await p.locator('#banner.cached').count()) === 0, 'fixture plan loaded as live');
+const cls = await p.evaluate(() => new Promise((res) => { let v = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) v += e.value; }).observe({ type: 'layout-shift', buffered: true }); setTimeout(() => res(v), 300); }));
+check(cls < 0.1, `first plan render keeps layout shift low (CLS ${cls.toFixed(3)} < 0.1)`);
 await p.screenshot({ path: `${out}/01-delhi-plan.png`, fullPage: true });
 await checkConsistency(p, 'initial plan');
 const nEn = await p.textContent('#noticeEn'); const nHi = await p.textContent('#noticeHi');
