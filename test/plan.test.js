@@ -378,3 +378,16 @@ test('4DEC betterSlot: saved Delhi demo sample suggests a real amber slot for re
   assert.equal(s.status, 'amber');
   assert.equal(evaluateBlock(day, { ...SCHED.find((b) => b.id === 'recess'), start: s.start }, 'standard').peakNaqi, s.peakNaqi);
 });
+
+test('4DEC betterSlot: never before assembly ends or after dismissal starts', () => {
+  // only 07:00 is green: before assembly (08:00-08:20) ends, so no suggestion
+  const early = dayFrom((h) => (h === 7 ? 40 : 300));
+  assert.equal(betterSlot(early, blockOf(early, 'recess'), SCHED, 'standard'), null);
+  // dismissal moved to 15:00; 15:xx is green but after dismissal starts, so no suggestion
+  const sched = SCHED.map((b) => (b.id === 'dismissal' ? { ...b, start: '15:00' } : b));
+  const late = dayFrom((h) => (h === 15 ? 40 : 300));
+  assert.equal(betterSlot(late, blockOf(late, 'recess', sched), sched, 'standard'), null);
+  // 08:30 is the first start after assembly ends at 08:20 (15-minute grid)
+  const eight = dayFrom((h) => (h === 8 ? 40 : 300));
+  assert.equal(betterSlot(eight, blockOf(eight, 'recess'), SCHED, 'standard').start, '08:30');
+});

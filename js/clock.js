@@ -34,7 +34,10 @@ export function relativeDay(result, date, nowMs) {
 }
 
 // Changes whenever something time-dependent on screen must be redrawn (hour, date, staleness).
+// Live data also redraws every quarter hour, because "better slot" suggestions must not offer a
+// start time that has already passed (they use 15-minute steps).
 export function tickSignature(result, nowMs) {
   const n = localNow(result, nowMs);
-  return `${n ? `${n.date}T${n.hour}` : 'x'}|${isStale(result, nowMs) ? 'stale' : 'fresh'}`;
+  const q = n && result?.source === 'live' ? `:${Math.floor(n.minute / 15)}` : '';
+  return `${n ? `${n.date}T${n.hour}${q}` : 'x'}|${isStale(result, nowMs) ? 'stale' : 'fresh'}`;
 }

@@ -79,7 +79,8 @@ test('whyLine explains each colour with both sub-indices, the higher driver and 
 
 test('4DEC betterSlotLine and fallbackNote state the arithmetic and reason, EN + HI', () => {
   const slot = { start: '15:00', end: '15:20', status: 'amber', peakNaqi: 120 };
-  assert.equal(content.betterSlotLine(slot, 'en'), 'Better slot this day: 15:00–15:20 would be Amber (worst hour index 120).');
+  assert.equal(content.betterSlotLine(slot, 'en'), 'Better slot this day: 15:00–15:20 would be Amber (worst hour index 120). Moving it changes this period on every day shown.');
+  assert.match(content.betterSlotLine(slot, 'hi'), /सभी दिनों/);
   assert.match(content.betterSlotLine(slot, 'hi'), /15:00–15:20/);
   assert.match(content.betterSlotLine(slot, 'hi'), /पीला/);
   assert.match(content.betterSlotLine(slot, 'hi'), /120/);

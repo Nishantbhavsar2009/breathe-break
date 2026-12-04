@@ -1,5 +1,5 @@
 import { PRESETS } from './presets.js';
-import { loadPlace, searchPlaces, LIVE_TIMEOUT_MS } from './data.js';
+import { loadPlace, searchPlaces } from './data.js';
 import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, audienceKey, betterSlot, fmt, DEFAULT_SCHEDULE } from './plan.js';
 import { naqiCategory } from './naqi.js';
 import { localNow, isStale, relativeDay, tickSignature } from './clock.js';
@@ -193,7 +193,8 @@ async function select(place, { reveal = false } = {}) {
   $('plan').hidden = true;
   $('banner').hidden = true;
   // On a slow connection, say what is happening and offer the labelled sample instead of a silent wait.
-  setTimeout(() => { if (token === state.token && !state.result) slowNotice(place); }, 3000);
+  clearTimeout(state.slowTimer);
+  state.slowTimer = setTimeout(() => { if (token === state.token && !state.result) slowNotice(place); }, 3000);
   try {
     const res = await loadPlace(place, { forceCached: state.forceCached });
     if (token !== state.token) return; // a newer selection won
@@ -233,7 +234,7 @@ function slowNotice(place) {
     return;
   }
   box.replaceChildren(
-    `Still waiting for the live air-quality feed. If it does not answer within ${LIVE_TIMEOUT_MS / 1000} seconds, ${place.name} switches to its saved, clearly labelled historical sample. `,
+    `Still waiting for the live air-quality feed… If it does not answer soon, ${place.name} will switch to its saved, clearly labelled historical sample. `,
     h('button', { type: 'button', class: 'link', id: 'useSampleBtn', onclick: () => setCached(true, place), text: 'Use the saved sample now' }));
 }
 
@@ -352,28 +353,41 @@ function renderStrip(day) {
   $('strip').replaceChildren(...cells);
 }
 
-// Earliest allowed start for a "better slot": now (place's local clock) when viewing today's live forecast.
+// Earliest allowed start for a "better slot": now (place's local clock) when viewing today's live
+// forecast. Returns false when no suggestion may be made (live data whose local time is unknown).
 function notBefore() {
   if (state.result.source !== 'live') return null;
   const n = localNow(state.result, Date.now());
-  if (!n || state.date > n.date) return null;
-  return state.date < n.date ? '23:59' : fmt(n.hour * 60 + n.minute);
+  if (!n) return false; // without the place's clock we cannot rule out past times
+  if (state.date > n.date) return null;
+  return state.date < n.date ? false : fmt(n.hour * 60 + n.minute);
 }
 
+function slotFor(blocks, i) {
+  const earliest = notBefore();
+  if (earliest === false) return null;
+  return betterSlot(hoursForDate(state.hours, state.date), blocks[i], state.schedule, state.mode, { notBefore: earliest });
+}
+
+// Re-check at click time: a button rendered earlier may offer a start that has since passed.
 function moveBlock(i, start) {
   const name = BLOCK_NAMES[state.schedule[i].id].en;
+  const fresh = slotFor(computePlan().blocks, i);
+  if (!fresh || fresh.start !== start) {
+    render();
+    $('announce').textContent = `${start} is no longer available for ${name}; suggestions were updated.`;
+    return;
+  }
   state.schedule = state.schedule.map((entry, index) => index === i ? { ...entry, start } : entry);
   render();
   const { blocks } = computePlan();
-  $('announce').textContent = `${name} moved to ${start}: ${STATUS_LABEL[blocks[i].status].en}.`;
+  $('announce').textContent = `${name} moved to ${start} on every day shown: ${STATUS_LABEL[blocks[i].status].en}.`;
   $('blocks').children[i]?.querySelector?.('input')?.focus();
 }
 
 function renderBlocks(blocks) {
-  const day = hoursForDate(state.hours, state.date);
-  const earliest = notBefore();
   $('blocks').replaceChildren(...blocks.map((b, i) => {
-    const slot = betterSlot(day, b, state.schedule, state.mode, { notBefore: earliest });
+    const slot = slotFor(blocks, i);
     const swaps = (SWAPS[b.status]?.[b.kind] ?? []);
     const input = h('input', { type: 'time', value: b.start, min: '06:00', max: '17:30', step: '300', 'aria-label': `Start time for ${BLOCK_NAMES[b.id].en}`,
       onchange: (e) => {

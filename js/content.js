@@ -103,11 +103,14 @@ export function whyLine(block, mode, lang) {
 }
 
 // A free slot on the same day that scores better under the same thresholds (see betterSlot in plan.js).
+// The timetable is shared by every day shown, so moving a period moves it on all of them.
+// HINDI NEEDS FLUENT REVIEW: the Hindi sentence below was AI-drafted (4 Dec 2026) and is listed in
+// the owner's Hindi-review checklist; it has not been checked by a fluent speaker.
 export function betterSlotLine(slot, lang) {
   const label = STATUS_LABEL[slot.status][lang];
   return lang === 'hi'
-    ? `इस दिन बेहतर समय: ${slot.start}–${slot.end} पर ${label} (सबसे खराब घंटे का सूचकांक ${slot.peakNaqi})।`
-    : `Better slot this day: ${slot.start}–${slot.end} would be ${label} (worst hour index ${slot.peakNaqi}).`;
+    ? `इस दिन बेहतर समय: ${slot.start}–${slot.end} पर ${label} (सबसे खराब घंटे का सूचकांक ${slot.peakNaqi})। इसे बदलने से यह अवधि दिखाए गए सभी दिनों में बदल जाएगी।`
+    : `Better slot this day: ${slot.start}–${slot.end} would be ${label} (worst hour index ${slot.peakNaqi}). Moving it changes this period on every day shown.`;
 }
 
 // Why a preset city is showing the saved sample instead of live data (automatic fallback only).

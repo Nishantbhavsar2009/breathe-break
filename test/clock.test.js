@@ -22,3 +22,12 @@ test('location clock crosses midnight and daylight saving using the actual zone'
   assert.equal(localNow({}, Date.now()), null);
   assert.equal(localNow(india, NaN), null);
 });
+
+test('4DEC: live signature changes each quarter hour (better-slot suggestions depend on minutes)', () => {
+  const live = { source: 'live', timezone: 'Asia/Kolkata', fetchedAtMs: Date.parse('2026-12-02T04:31:00Z') };
+  const at = (hhmmUtc) => Date.parse(`2026-12-02T${hhmmUtc}:00Z`);
+  assert.equal(tickSignature(live, at('04:31')), tickSignature(live, at('04:44'))); // 10:01 and 10:14
+  assert.notEqual(tickSignature(live, at('04:44')), tickSignature(live, at('04:46'))); // 10:14 -> 10:16
+  const cached = { source: 'cached', timezone: 'Asia/Kolkata' };
+  assert.equal(tickSignature(cached, at('04:31')), tickSignature(cached, at('04:46')));
+});

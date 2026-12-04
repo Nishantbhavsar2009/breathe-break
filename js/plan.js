@@ -160,7 +160,7 @@ export function audienceKey(blocks, fallback = 'unknown') {
 
 // "Better slot" for one amber/red/incomplete play period: the free start time (15-minute steps,
 // school day 07:00-16:00 by default, not overlapping any other scheduled period, not before
-// `notBefore`) whose forecast gives a strictly better complete colour under the SAME thresholds.
+// `notBefore`, not before assembly ends, not after dismissal starts) whose forecast gives a strictly better complete colour under the SAME thresholds.
 // Best colour wins, then the lowest worst-hour index, then the start closest to the current one.
 // Assembly and dismissal are not moved. Returns null when nothing is better. Arithmetic only:
 // it adds no new health rule, and a teacher still decides.
@@ -169,9 +169,11 @@ export function betterSlot(dayHours, block, schedule, mode, { notBefore = null, 
   if (!block || !MOVABLE.has(block.kind) || block.status === 'green') return null;
   const others = schedule.filter((b) => b.id !== block.id).map((b) => [toMin(b.start), toMin(b.start) + b.minutes]);
   const cur = toMin(block.start);
-  const first = Math.max(toMin(dayStart), notBefore ? toMin(notBefore) : 0);
+  const assemblyEnd = Math.max(0, ...schedule.filter((b) => b.kind === 'assembly').map((b) => toMin(b.start) + b.minutes));
+  const dismissalStart = Math.min(toMin(dayEnd), ...schedule.filter((b) => b.kind === 'dismissal').map((b) => toMin(b.start)));
+  const first = Math.max(toMin(dayStart), assemblyEnd, notBefore ? toMin(notBefore) : 0);
   let best = null;
-  for (let s = Math.ceil(first / step) * step; s + block.minutes <= toMin(dayEnd); s += step) {
+  for (let s = Math.ceil(first / step) * step; s + block.minutes <= dismissalStart; s += step) {
     const e = s + block.minutes;
     if (s === cur || others.some(([a, b]) => s < b && e > a)) continue;
     const c = evaluateBlock(dayHours, { ...block, start: fmt(s) }, mode);
