@@ -308,3 +308,73 @@ test('R2 SHOULD FIX: timestamp validation and dismissal wording', () => {
   assert.match(decisionFor({ ...dis, status: 'amber' }, 'en'), /Supervised pickup/);
   assert.equal(decisionFor({ id: 'pe', kind: 'pe', status: 'red' }, 'en'), DECISIONS.red.en);
 });
+
+// 4 Dec: "better slot" suggestion. Arithmetic only: uses the same thresholds as the cards.
+import { betterSlot } from '../js/plan.js';
+const dayFrom = (byHour) => Array.from({ length: 24 }, (_, hour) => ({ hour, naqi: byHour(hour) }));
+const SCHED = DEFAULT_SCHEDULE.map((b) => ({ ...b }));
+const blockOf = (day, id, sched = SCHED) => evaluateBlock(day, sched.find((b) => b.id === id), 'standard');
+
+test('4DEC betterSlot: red PE gets the lowest-index free slot that improves its colour', () => {
+  // red all day except 09:00 (amber 150) and 11:00 (green 80)
+  const day = dayFrom((h) => (h === 11 ? 80 : h === 9 ? 150 : 300));
+  const pe = blockOf(day, 'pe');
+  assert.equal(pe.status, 'red');
+  const s = betterSlot(day, pe, SCHED, 'standard');
+  assert.deepEqual({ start: s.start, end: s.end, status: s.status, peakNaqi: s.peakNaqi }, { start: '11:15', end: '12:00', status: 'green', peakNaqi: 80 }); // 11:15 ties 11:00 on index, is closer to 14:00
+});
+
+test('4DEC betterSlot: never overlaps another period and never ends after 16:00', () => {
+  // 12:00 is green but lunch (12:30) leaves no 45-minute gap; 16:00 is green but too late; 09:00 is amber.
+  const day = dayFrom((h) => (h === 12 || h === 16 ? 40 : h === 9 ? 150 : 300));
+  const s = betterSlot(day, blockOf(day, 'pe'), SCHED, 'standard');
+  assert.equal(s.start, '09:15'); // 09:15-10:00 stays inside the amber hour
+  assert.equal(s.status, 'amber');
+  const toM = (x) => +x.slice(0, 2) * 60 + +x.slice(3);
+  for (const o of SCHED.filter((b) => b.id !== 'pe')) {
+    assert.ok(toM(s.end) <= toM(o.start) || toM(s.start) >= toM(o.start) + o.minutes, `overlaps ${o.id}`);
+  }
+});
+
+test('4DEC betterSlot: no suggestion when nothing improves, for green periods, assembly or dismissal', () => {
+  const allRed = dayFrom(() => 300);
+  assert.equal(betterSlot(allRed, blockOf(allRed, 'pe'), SCHED, 'standard'), null);
+  const clean = dayFrom(() => 40);
+  assert.equal(betterSlot(clean, blockOf(clean, 'pe'), SCHED, 'standard'), null);
+  const mixed = dayFrom((h) => (h === 11 ? 40 : 300));
+  assert.equal(betterSlot(mixed, blockOf(mixed, 'assembly'), SCHED, 'standard'), null);
+  assert.equal(betterSlot(mixed, blockOf(mixed, 'dismissal'), SCHED, 'standard'), null);
+});
+
+test('4DEC betterSlot: missing forecast hours never count as an improvement', () => {
+  const day = dayFrom((h) => (h === 11 ? null : 300));
+  assert.equal(betterSlot(day, blockOf(day, 'pe'), SCHED, 'standard'), null);
+});
+
+test('4DEC betterSlot: respects notBefore (no suggestions in the past) and the Cautious thresholds', () => {
+  const day = dayFrom((h) => (h === 9 ? 40 : h === 11 ? 120 : 300));
+  const pe = blockOf(day, 'pe');
+  assert.equal(betterSlot(day, pe, SCHED, 'standard').start, '09:15');
+  assert.equal(betterSlot(day, pe, SCHED, 'standard', { notBefore: '09:20' }).start, '11:15');
+  // Cautious: 120 is amber (<=150); still better than red
+  const c = betterSlot(day, evaluateBlock(day, SCHED.find((b) => b.id === 'pe'), 'cautious'), SCHED, 'cautious', { notBefore: '09:20' });
+  assert.equal(c.status, 'amber');
+});
+
+test('4DEC betterSlot: ties on index go to the start closest to the current one', () => {
+  const day = dayFrom((h) => (h === 9 || h === 11 ? 80 : 300));
+  // 09:15 and 11:15 both give index 80; 11:15 is nearer the current 14:00 start
+  assert.equal(betterSlot(day, blockOf(day, 'pe'), SCHED, 'standard').start, '11:15');
+});
+
+test('4DEC betterSlot: saved Delhi demo sample suggests a real amber slot for red short recess', async () => {
+  const { readFileSync } = await import('node:fs');
+  const snap = JSON.parse(readFileSync(new URL('../data/snapshots.json', import.meta.url)));
+  const hours = buildHours(snap.cities.delhi.hourly);
+  const day = hoursForDate(hours, hours[0].date);
+  const recess = evaluateBlock(day, SCHED.find((b) => b.id === 'recess'), 'standard');
+  assert.equal(recess.status, 'red');
+  const s = betterSlot(day, recess, SCHED, 'standard');
+  assert.equal(s.status, 'amber');
+  assert.equal(evaluateBlock(day, { ...SCHED.find((b) => b.id === 'recess'), start: s.start }, 'standard').peakNaqi, s.peakNaqi);
+});

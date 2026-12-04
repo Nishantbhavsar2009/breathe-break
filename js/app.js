@@ -1,9 +1,9 @@
 import { PRESETS } from './presets.js';
-import { loadPlace, searchPlaces } from './data.js';
-import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, audienceKey, DEFAULT_SCHEDULE } from './plan.js';
+import { loadPlace, searchPlaces, LIVE_TIMEOUT_MS } from './data.js';
+import { buildHours, hoursForDate, evaluateSchedule, planSummary, statusFor, audienceKey, betterSlot, fmt, DEFAULT_SCHEDULE } from './plan.js';
 import { naqiCategory } from './naqi.js';
 import { localNow, isStale, relativeDay, tickSignature } from './clock.js';
-import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, whyLine, summaryLine, decisionFor, kidDecisionFor } from './content.js';
+import { BLOCK_NAMES, DAY_VERDICT, STATUS_LABEL, SWAPS, SAFETY_NOTES, KID, KID_SAMPLE, KID_FACTS, PROTOTYPE_NOTE, parentNotice, whyLine, summaryLine, decisionFor, kidDecisionFor, betterSlotLine, fallbackNote } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -188,9 +188,12 @@ async function select(place, { reveal = false } = {}) {
   invalidateExports();
   setControls(false);
   for (const b of $('presets').children) b.setAttribute('aria-pressed', String(b.dataset.id === place.id));
+  $('loading').textContent = 'Loading air quality…';
   $('loading').hidden = false;
   $('plan').hidden = true;
   $('banner').hidden = true;
+  // On a slow connection, say what is happening and offer the labelled sample instead of a silent wait.
+  setTimeout(() => { if (token === state.token && !state.result) slowNotice(place); }, 3000);
   try {
     const res = await loadPlace(place, { forceCached: state.forceCached });
     if (token !== state.token) return; // a newer selection won
@@ -217,6 +220,21 @@ async function select(place, { reveal = false } = {}) {
       : 'Could not load live air data for that place, and no cached copy exists for it. Please try a preset city or try again.';
     b.hidden = false;
   }
+}
+
+function slowNotice(place) {
+  const box = $('loading');
+  if (state.forceCached && place.id) {
+    box.textContent = 'Still loading the saved sample…';
+    return;
+  }
+  if (!place.id) {
+    box.textContent = 'Still waiting for the live air-quality feed…';
+    return;
+  }
+  box.replaceChildren(
+    `Still waiting for the live air-quality feed. If it does not answer within ${LIVE_TIMEOUT_MS / 1000} seconds, ${place.name} switches to its saved, clearly labelled historical sample. `,
+    h('button', { type: 'button', class: 'link', id: 'useSampleBtn', onclick: () => setCached(true, place), text: 'Use the saved sample now' }));
 }
 
 function updateDayLabels() {
@@ -279,8 +297,9 @@ function renderBanner() {
   if (state.result.source === 'cached') {
     const when = new Date(state.result.fetchedAt).toUTCString().replace('GMT', 'UTC');
     b.className = 'banner cached';
-    b.replaceChildren(`HISTORICAL SAMPLE, not live and not for current decisions. This is data saved on ${when} (used for the demo, or when the live feed is unavailable). The dates shown are that sample's own days. `,
-      h('button', { type: 'button', class: 'link', onclick: () => setCached(false), text: 'Back to live data' }));
+    const why = fallbackNote(state.result.fallback);
+    b.replaceChildren(`HISTORICAL SAMPLE, not live and not for current decisions. ${why}This is data saved on ${when} (used for the demo, or when the live feed is unavailable). The dates shown are that sample's own days. `,
+      h('button', { type: 'button', class: 'link', onclick: () => setCached(false), text: why ? 'Try live data again' : 'Back to live data' }));
     b.hidden = false;
   } else b.hidden = true;
 }
@@ -327,14 +346,34 @@ function renderStrip(day) {
     const past = live && now && (state.date < now.date || (state.date === now.date && hr < now.hour));
     cells.push(h('div', {
       class: `cell ${st}${isNow ? ' now' : ''}${past ? ' past' : ''}`, role: 'listitem',
-      'aria-label': `${String(hr).padStart(2, '0')}:00 ${STATUS_LABEL[st].en}${x?.naqi != null ? `, index ${x.naqi}` : ''}`,
+      'aria-label': `${String(hr).padStart(2, '0')}:00 ${STATUS_LABEL[st].en}${x?.naqi != null ? `, index ${x.naqi}` : ''}${past ? ', past' : ''}`,
     }, h('span', { class: 'ic', 'aria-hidden': 'true', text: `${ICON[st]} ${String(hr).padStart(2, '0')}h` }), h('b', { text: x?.naqi ?? '–' })));
   }
   $('strip').replaceChildren(...cells);
 }
 
+// Earliest allowed start for a "better slot": now (place's local clock) when viewing today's live forecast.
+function notBefore() {
+  if (state.result.source !== 'live') return null;
+  const n = localNow(state.result, Date.now());
+  if (!n || state.date > n.date) return null;
+  return state.date < n.date ? '23:59' : fmt(n.hour * 60 + n.minute);
+}
+
+function moveBlock(i, start) {
+  const name = BLOCK_NAMES[state.schedule[i].id].en;
+  state.schedule = state.schedule.map((entry, index) => index === i ? { ...entry, start } : entry);
+  render();
+  const { blocks } = computePlan();
+  $('announce').textContent = `${name} moved to ${start}: ${STATUS_LABEL[blocks[i].status].en}.`;
+  $('blocks').children[i]?.querySelector?.('input')?.focus();
+}
+
 function renderBlocks(blocks) {
+  const day = hoursForDate(state.hours, state.date);
+  const earliest = notBefore();
   $('blocks').replaceChildren(...blocks.map((b, i) => {
+    const slot = betterSlot(day, b, state.schedule, state.mode, { notBefore: earliest });
     const swaps = (SWAPS[b.status]?.[b.kind] ?? []);
     const input = h('input', { type: 'time', value: b.start, min: '06:00', max: '17:30', step: '300', 'aria-label': `Start time for ${BLOCK_NAMES[b.id].en}`,
       onchange: (e) => {
@@ -349,6 +388,9 @@ function renderBlocks(blocks) {
       h('div', { class: 'hi', lang: 'hi', text: BLOCK_NAMES[b.id].hi }),
       h('div', { class: 'time' }, 'Starts', input, `ends ${b.end}`),
       h('div', { class: 'dec' }, ...both({ en: decisionFor(b, 'en'), hi: decisionFor(b, 'hi') })),
+      slot && h('div', { class: 'better' },
+        h('p', {}, h('span', { text: betterSlotLine(slot, 'en') }), h('span', { class: 'hi', lang: 'hi', text: betterSlotLine(slot, 'hi') })),
+        h('button', { type: 'button', 'data-move': b.id, 'aria-label': `Move to ${slot.start}: ${BLOCK_NAMES[b.id].en}`, onclick: () => moveBlock(i, slot.start), text: `Move to ${slot.start}` })),
       h('p', { class: 'why' }, h('span', { text: whyLine(b, state.mode, 'en') }), h('span', { class: 'hi', lang: 'hi', text: whyLine(b, state.mode, 'hi') })),
       b.incomplete && h('div', { class: 'small' }, `Missing forecast hour(s): ${b.missingHours.map((x) => String(x).padStart(2, '0') + ':00').join(', ')}`),
       swaps.length ? h('details', {}, h('summary', { text: `${b.status === 'red' ? 'Indoor swaps' : 'Lighter options'} (${swaps.length})` }),

@@ -102,6 +102,22 @@ export function whyLine(block, mode, lang) {
   return `Why ${block.status}: at ${hh(p.hour)} the 3-hour PM2.5 average is about ${pm25} µg/m³ (index ${a}) and PM10 about ${pm10} µg/m³ (index ${b}). The higher one, ${driver} index ${top}, ${tail}`;
 }
 
+// A free slot on the same day that scores better under the same thresholds (see betterSlot in plan.js).
+export function betterSlotLine(slot, lang) {
+  const label = STATUS_LABEL[slot.status][lang];
+  return lang === 'hi'
+    ? `इस दिन बेहतर समय: ${slot.start}–${slot.end} पर ${label} (सबसे खराब घंटे का सूचकांक ${slot.peakNaqi})।`
+    : `Better slot this day: ${slot.start}–${slot.end} would be ${label} (worst hour index ${slot.peakNaqi}).`;
+}
+
+// Why a preset city is showing the saved sample instead of live data (automatic fallback only).
+export function fallbackNote(fallback) {
+  if (!fallback) return '';
+  return fallback.reason === 'timeout'
+    ? `The live forecast did not respond within ${fallback.seconds} seconds, so this is the saved sample instead. `
+    : 'The live forecast could not be reached or sent unusable data, so this is the saved sample instead. ';
+}
+
 // Indoor / lighter swaps. Shown per block kind when status is amber or red.
 export const SWAPS = {
   red: {

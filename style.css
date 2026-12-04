@@ -34,6 +34,9 @@ input[type=search],input[type=text],input[type=time]{border:2px solid var(--line
 .demo button[aria-pressed=true]{background:#b91c1c;color:#fff}
 .block .why{font-size:.9rem;margin:6px 0;padding:6px 8px;background:rgba(0,0,0,.04);border-radius:8px}
 .block .why span{display:block}
+.block .better{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;margin:6px 0;padding:6px 8px;border:1px dashed currentColor;border-radius:8px;font-size:.9rem}
+.block .better p{margin:0;flex:1 1 14rem}.block .better span{display:block}
+.block .better button{border:0;background:var(--ink);color:#fff;border-radius:10px;padding:6px 12px;min-height:44px;font-weight:700}
 .banner .link{font-weight:700}
 .banner{border-radius:12px;padding:10px 14px;margin:12px 0;font-weight:600;border:2px solid}
 .banner.cached{background:#fff7ed;border-color:#ea580c;color:#7c2d12}
@@ -55,7 +58,7 @@ input[type=search],input[type=text],input[type=time]{border:2px solid var(--line
 .cell .ic{font-size:.8rem;font-weight:700;letter-spacing:.03em}
 .cell.now{box-shadow:0 0 0 3px var(--brand)}
 .cell.now::after{content:"now";position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;font-size:.65rem;padding:0 6px;border-radius:6px}
-.cell.past{opacity:.55}
+.cell.past{border-style:dashed;background-image:repeating-linear-gradient(135deg,transparent 0 7px,rgba(255,255,255,.6) 7px 10px)} /* past hours: pattern, not opacity, so text keeps its contrast */
 .legend{font-size:.9rem;color:var(--muted)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px 0 10px;vertical-align:-1px}
 .dot.green{background:#16a34a}.dot.amber{background:#f59e0b}.dot.red{background:#dc2626}

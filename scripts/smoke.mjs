@@ -84,6 +84,9 @@ const cls = await p.evaluate(() => new Promise((res) => { let v = 0; new Perform
 check(cls < 0.1, `first plan render keeps layout shift low (CLS ${cls.toFixed(3)} < 0.1)`);
 await p.screenshot({ path: `${out}/01-delhi-plan.png`, fullPage: true });
 await checkConsistency(p, 'initial plan');
+check(await p.$$eval('#strip .cell.past', (c) => c.length > 0 && c.every((x) => getComputedStyle(x).opacity === '1' && /, past$/.test(x.getAttribute('aria-label')))), 'past hours keep full text contrast and are labelled "past"');
+const liveSlots = await p.$$eval('#blocks .better', (els) => els.map((e) => e.textContent.match(/Better slot this day: (\d\d:\d\d)/)?.[1]));
+check(liveSlots.length > 0 && liveSlots.every((t) => t && t >= '10:10'), `today's live better-slot suggestions never start in the past (now 10:10): ${liveSlots.join(', ')}`);
 const nEn = await p.textContent('#noticeEn'); const nHi = await p.textContent('#noticeHi');
 check(!/\btoday\b|NAQI/i.test(nEn) && !/आज/.test(nHi), 'notices contain no "today"/"NAQI"');
 check(!/\bfalse\b|undefined|NaN/.test(await pageText(p)), 'no stray false/undefined/NaN text');
@@ -182,6 +185,23 @@ await p.fill('#school', 'Early Bird School');
 await ready(p);
 check((await p.textContent('#noticeEn')).includes('Early Bird School'), 'school text typed during load is preserved');
 
+// ---- 7b. Slow and timed-out live feed: say what is happening, offer the sample, name the reason ----
+p = await newPage({ clock: false });
+await p.route(AQ, async (r) => { await new Promise((s) => setTimeout(s, 12000)); r.fulfill({ json: fixture('2026-12-02', '2026-12-02T10:10') }).catch(() => {}); });
+await p.goto(base);
+await p.waitForSelector('#useSampleBtn', { timeout: 6000 });
+check(/Still waiting for the live air-quality feed.*within 8 seconds.*Delhi switches to its saved, clearly labelled historical sample/.test(await p.textContent('#loading')), 'slow live feed: loading message explains the wait and the fallback');
+await p.click('#useSampleBtn'); await ready(p);
+check(/HISTORICAL SAMPLE/.test(await p.textContent('#banner')) && /Back to live data/.test(await p.textContent('#banner button')) && !/did not respond/.test(await p.textContent('#banner')), '"Use the saved sample now" opens the labelled sample without waiting');
+p = await newPage({ clock: false });
+await p.route(AQ, async (r) => { await new Promise((s) => setTimeout(s, 12000)); r.fulfill({ json: fixture('2026-12-02', '2026-12-02T10:10') }).catch(() => {}); });
+await p.goto(base); await p.waitForSelector('#banner.cached', { timeout: 15000 });
+check(/did not respond within 8 seconds/.test(await p.textContent('#banner')) && (await p.textContent('#banner button')) === 'Try live data again', 'timed-out live feed: banner names the reason and offers a retry');
+check((await p.textContent('#noticeEn')).startsWith('*** HISTORICAL SAMPLE'), 'timed-out live feed: notice still flagged historical');
+p = await newPage({ noApi: 'abort' });
+await p.goto(base); await p.waitForSelector('#banner.cached', { timeout: 15000 });
+check(/could not be reached or sent unusable data/.test(await p.textContent('#banner')), 'unreachable live feed: banner names the reason');
+
 // ---- 8. Search, outage simulation, return to live ----
 p = await newPage();
 await p.goto(base); await ready(p);
@@ -248,6 +268,14 @@ for (const [w, h, tag] of [[1280, 900, 'desktop'], [390, 844, 'mobile']]) {
   check(demoCards[3].cls === 'amber' && /index 137/.test(await p.locator('#blocks .block').nth(3).textContent()) &&
     await p.textContent('#noticeEn') !== morningEn && await p.textContent('#noticeHi') !== morningHi, `${tag}: 14:00 PE is amber, index 137; both notices change`);
   check((await p.textContent('#noticeEn')).startsWith('*** HISTORICAL SAMPLE') && (await p.textContent('#noticeHi')).startsWith('*** ऐतिहासिक नमूना'), `${tag}: both historical warnings survive the edit`);
+  const recessCard = p.locator('#blocks .block').nth(1);
+  const recessText = await recessCard.textContent();
+  check(/Better slot this day: 15:00–15:20 would be Amber \(worst hour index 120\)/.test(recessText) && /इस दिन बेहतर समय: 15:00–15:20 पर पीला/.test(recessText), `${tag}: red recess offers a better slot (EN+HI) from the sample's own numbers`);
+  await recessCard.locator('button[data-move]').click();
+  demoCards = await checkConsistency(p, `${tag}: recess moved by the better-slot button`);
+  check(demoCards[1].cls === 'amber' && demoCards[1].start === '15:00' && /index 120/.test(await p.locator('#blocks .block').nth(1).textContent()), `${tag}: one tap moves recess to 15:00 and it turns amber, index 120`);
+  check(/Short recess moved to 15:00: Amber/.test(await p.textContent('#announce')) && await p.evaluate(() => document.activeElement === document.querySelectorAll('#blocks input[type=time]')[1]), `${tag}: move is announced and focus lands on the moved period's time`);
+  check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: better-slot row keeps the viewport width`);
   await p.screenshot({ path: `${out}/demo-${tag}.png`, fullPage: false });
   await p.click('#banner button');
   await p.waitForFunction(() => document.querySelector('#banner').hidden, null, { timeout: 15000 });

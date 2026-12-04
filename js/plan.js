@@ -157,3 +157,29 @@ export function audienceKey(blocks, fallback = 'unknown') {
   if (play !== 'green') return play;
   return blocks.some((b) => b.kind === 'dismissal') && pickup !== 'green' ? 'pickup' : 'green';
 }
+
+// "Better slot" for one amber/red/incomplete play period: the free start time (15-minute steps,
+// school day 07:00-16:00 by default, not overlapping any other scheduled period, not before
+// `notBefore`) whose forecast gives a strictly better complete colour under the SAME thresholds.
+// Best colour wins, then the lowest worst-hour index, then the start closest to the current one.
+// Assembly and dismissal are not moved. Returns null when nothing is better. Arithmetic only:
+// it adds no new health rule, and a teacher still decides.
+const MOVABLE = new Set(['recess', 'pe']);
+export function betterSlot(dayHours, block, schedule, mode, { notBefore = null, dayStart = '07:00', dayEnd = '16:00', step = 15 } = {}) {
+  if (!block || !MOVABLE.has(block.kind) || block.status === 'green') return null;
+  const others = schedule.filter((b) => b.id !== block.id).map((b) => [toMin(b.start), toMin(b.start) + b.minutes]);
+  const cur = toMin(block.start);
+  const first = Math.max(toMin(dayStart), notBefore ? toMin(notBefore) : 0);
+  let best = null;
+  for (let s = Math.ceil(first / step) * step; s + block.minutes <= toMin(dayEnd); s += step) {
+    const e = s + block.minutes;
+    if (s === cur || others.some(([a, b]) => s < b && e > a)) continue;
+    const c = evaluateBlock(dayHours, { ...block, start: fmt(s) }, mode);
+    if (c.status !== 'green' && c.status !== 'amber') continue; // incomplete is never an improvement
+    if (RANK[c.status] >= RANK[block.status]) continue;
+    const key = [RANK[c.status], c.peakNaqi, Math.abs(s - cur)];
+    if (!best || cmp(key, best.key) < 0) best = { key, slot: c };
+  }
+  return best ? { start: best.slot.start, end: best.slot.end, status: best.slot.status, peakNaqi: best.slot.peakNaqi } : null;
+}
+const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };

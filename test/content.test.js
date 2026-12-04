@@ -76,3 +76,14 @@ test('whyLine explains each colour with both sub-indices, the higher driver and 
   assert.equal(unknown.status, 'unknown');
   assert.match(whyLine(unknown, 'standard', 'en'), /no usable forecast for 10:00; an hour with missing data never counts as green/);
 });
+
+test('4DEC betterSlotLine and fallbackNote state the arithmetic and reason, EN + HI', () => {
+  const slot = { start: '15:00', end: '15:20', status: 'amber', peakNaqi: 120 };
+  assert.equal(content.betterSlotLine(slot, 'en'), 'Better slot this day: 15:00–15:20 would be Amber (worst hour index 120).');
+  assert.match(content.betterSlotLine(slot, 'hi'), /15:00–15:20/);
+  assert.match(content.betterSlotLine(slot, 'hi'), /पीला/);
+  assert.match(content.betterSlotLine(slot, 'hi'), /120/);
+  assert.match(content.fallbackNote({ reason: 'timeout', seconds: 8 }), /did not respond within 8 seconds/);
+  assert.match(content.fallbackNote({ reason: 'unavailable' }), /could not be reached or sent unusable data/);
+  assert.equal(content.fallbackNote(undefined), '');
+});
